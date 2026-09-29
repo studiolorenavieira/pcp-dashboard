@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Sell-through por Ciclo · PCP Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="shared.css" />
+<style>
+  /* Tema claro (só nesta página — o resto do dashboard continua sempre escuro) */
+  :root[data-theme="light"] {
+    --bg: #f7f5f2;
+    --surface: #ffffff;
+    --surface2: #efece5;
+    --border: #ddd7cb;
+    --text: #262420;
+    --muted: #86806f;
+    --accent: #a1793f;
+    --accent-dim: rgba(161, 121, 63, 0.12);
+    --good: #2f8f5b;
+    --good-dim: rgba(47, 143, 91, 0.12);
+    --warn: #b9791f;
+    --warn-dim: rgba(185, 121, 31, 0.14);
+    --danger: #c23b3b;
+    --danger-dim: rgba(194, 59, 59, 0.12);
+  }
+
+  .btn-tema {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 8px;
+    width: 34px;
+    height: 34px;
+    font-size: 15px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .btn-tema:hover { border-color: var(--accent); }
+
+  .filters-row {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+  .filters-row input[type="text"],
+  .filters-row select {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 7px 10px;
+    font-family: inherit;
+    font-size: 13px;
+  }
+  .filters-row input[type="text"] { min-width: 220px; }
+  .checkbox-filter {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    color: var(--muted);
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .btn-expand {
+    background: none;
+    border: none;
+    color: var(--accent);
+    cursor: pointer;
+    font-size: 12.5px;
+    font-family: 'DM Mono', monospace;
+    padding: 2px 4px;
+    white-space: nowrap;
+  }
+  .btn-expand:hover { color: var(--text); }
+
+  tr.ciclo-detalhe td {
+    background: var(--surface2);
+    border-top: 1px dashed var(--border);
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+  tr.ciclo-detalhe .marco-list {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 3px;
+  }
+  tr.produto-row.expandivel td:first-child { width: 70px; }
+
+  .desc a { color: var(--accent); }
+
+  .periodo-livre-wrap {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .periodo-livre-wrap input[type="number"] {
+    width: 64px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 6px 8px;
+    font-family: 'DM Mono', monospace;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div id="sidebar-root"></div>
+
+  <main class="main">
+    <div class="page-header">
+      <div>
+        <h1>Sell-through por Ciclo</h1>
+        <div class="desc">
+          Detecta reposições automaticamente e mostra o ritmo de escoamento de cada leva de produção —
+          diferente do <a href="index.html">Sell-through &amp; Ranking</a>, que olha só um período fixo sem separar ciclos.
+          Use esta tela para decidir se vale repetir uma reposição; use a outra para o ranking geral do período.
+        </div>
+      </div>
+      <div class="controls">
+        <div class="seg" id="period-seg">
+          <button data-dias="7">7d</button>
+          <button data-dias="14">14d</button>
+          <button data-dias="21">21d</button>
+          <button data-dias="30" class="active">30d</button>
+          <button data-dias="60">60d</button>
+        </div>
+        <div class="periodo-livre-wrap">
+          <input type="number" id="periodo-livre" min="1" placeholder="dias" title="Período livre em dias" />
+          <button id="btn-aplicar-livre">Aplicar</button>
+        </div>
+        <button class="btn-tema" id="btn-tema" title="Alternar modo claro/escuro">☀</button>
+        <button id="btn-refresh" class="primary">↻ Atualizar</button>
+      </div>
+    </div>
+
+    <div class="kpi-row" id="kpi-row">
+      <div class="kpi"><div class="label">Produtos analisados</div><div class="value" id="kpi-total">—</div></div>
+      <div class="kpi"><div class="label">Com reposição (2+ ciclos)</div><div class="value" id="kpi-reposicao">—</div></div>
+      <div class="kpi"><div class="label">Giro médio no período</div><div class="value" id="kpi-giro-periodo">—</div></div>
+      <div class="kpi"><div class="label">Giro total médio (vida toda)</div><div class="value" id="kpi-giro-total">—</div></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">
+        <h2>Produtos</h2>
+      </div>
+      <div class="filters-row">
+        <input type="text" id="busca" placeholder="Buscar por nome…" />
+        <select id="filtro-categoria"><option value="">Todas categorias</option></select>
+        <label class="checkbox-filter">
+          <input type="checkbox" id="filtro-reposicao" />
+          Só com reposição
+        </label>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead id="ciclos-thead">
+            <tr>
+              <th></th>
+              <th data-key="ref">Ref</th>
+              <th data-key="nome">Produto</th>
+              <th data-key="giroPeriodo" title="Vendido no período selecionado ÷ produção TOTAL real do produto. Base confiável — é a produção inteira já registrada.">Giro no período</th>
+              <th data-key="vendidoPeriodo" class="num" title="Peças vendidas dentro do período selecionado no topo.">Vendido no período</th>
+              <th data-key="producaoTotal" class="num" title="Soma de todas as OPs finalizadas desse produto (todo o histórico).">Produção total</th>
+              <th data-key="ciclos.length" title="Quantidade de ciclos de venda detectados (gap ≥ 21 dias sem vender = novo ciclo).">Ciclos</th>
+            </tr>
+          </thead>
+          <tbody id="ciclos-body"><tr><td colspan="7" class="empty-state">Carregando…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="footer-note">
+      <span id="footer-status">—</span>
+      <span id="last-update-footer"></span>
+    </div>
+  </main>
+</div>
+
+<script src="shared.js"></script>
+<script>
+renderSidebar("ciclos.html");
+
+/* ============================================================
+   Parâmetros do algoritmo (ver briefing de 18/09/2026)
+   ============================================================ */
+const GAP_DIAS = 21;                 // gap sem vender que caracteriza um novo ciclo
+const CICLO_MIN_PECAS = 5;           // ciclo com menos que isso funde no anterior (venda solta/devolução)
+const OP_MIN_QTD = 10;               // OP mínima pra validar um ciclo
+const OP_JANELA_DIAS = 15;           // janela (± dias) entre início do ciclo e a OP finalizada
+const PRODUCAO_ARQUIVO_INICIO = new Date("2025-05-14T00:00:00"); // início do arquivo de produção confiável
+const INC_MARGEM_DIAS = 7;           // margem de segurança pro selo INC
+
+let porProdutoMap = new Map();
+let produtosProcessados = [];
+let periodoDias = 30;
+let categoriaAtual = "";
+let buscaAtual = "";
+let soReposicaoAtual = false;
+let sortKey = "giroPeriodo";
+let sortDir = -1;
+let expandido = new Set();
+
+/* ---------------------------- Tema claro/escuro ---------------------------- */
+function initTheme() {
+  let salvo = null;
+  try { salvo = localStorage.getItem("ciclos-tema"); } catch {}
+  if (salvo === "light") document.documentElement.setAttribute("data-theme", "light");
+  atualizaIconeTema();
+}
+function toggleTema() {
+  const claro = document.documentElement.getAttribute("data-theme") === "light";
+  if (claro) {
+    document.documentElement.removeAttribute("data-theme");
+    try { localStorage.setItem("ciclos-tema", "dark"); } catch {}
+  } else {
+    document.documentElement.setAttribute("data-theme", "light");
+    try { localStorage.setItem("ciclos-tema", "light"); } catch {}
+  }
+  atualizaIconeTema();
+}
+function atualizaIconeTema() {
+  document.getElementById("btn-tema").textContent =
+    document.documentElement.getAttribute("data-theme") === "light" ? "☾" : "☀";
+}
+
+/* ------------------------------- Utilidades -------------------------------- */
+function diffDias(a, b) { return Math.round((b - a) / 86400000); }
+function parseDiaISO(s) { return new Date(s + "T00:00:00"); }
+function fmtDataBR(d) { return d.toLocaleDateString("pt-BR"); }
+
+function agruparPorProduto(vendas, producao) {
+  const map = new Map();
+  for (const v of vendas) {
+    const nome = v.produto_nome || "Produto sem nome";
+    if (!map.has(nome)) map.set(nome, { nome, ref: v.produto_ref, categoria: v.categoria || null, vendas: [], producao: [] });
+    const p = map.get(nome);
+    p.vendas.push(v);
+    if (!p.categoria && v.categoria) p.categoria = v.categoria;
+  }
+  for (const p2 of producao) {
+    const nome = p2.produto_nome || "Produto sem nome";
+    if (!map.has(nome)) map.set(nome, { nome, ref: p2.produto_ref, categoria: null, vendas: [], producao: [] });
+    map.get(nome).producao.push(p2);
+  }
+  return map;
+}
+
+/* ---------------------------- Detecção de ciclos ---------------------------- */
+function detectarCiclos(vendasProduto) {
+  const porDia = new Map();
+  for (const v of vendasProduto) {
+    const d = parseAnyDate(v.data_venda);
+    if (!d) continue;
+    const key = isoDate(d);
+    if (!porDia.has(key)) porDia.set(key, { dia: key, data: parseDiaISO(key), qtd: 0, valor: 0 });
+    const agg = porDia.get(key);
+    agg.qtd += Number(v.quantidade) || 0;
+    agg.valor += Number(v.valor_liquido) || 0;
+  }
+  const dias = [...porDia.values()].filter((d) => d.qtd !== 0).sort((a, b) => a.data - b.data);
+  if (!dias.length) return [];
+
+  let ciclosDias = [];
+  let atual = [dias[0]];
+  for (let i = 1; i < dias.length; i++) {
+    const gap = diffDias(dias[i - 1].data, dias[i].data);
+    if (gap >= GAP_DIAS) {
+      ciclosDias.push(atual);
+      atual = [dias[i]];
+    } else {
+      atual.push(dias[i]);
+    }
+  }
+  ciclosDias.push(atual);
+
+  // funde ciclos com menos de CICLO_MIN_PECAS peças no total
+  let mudou = true;
+  while (mudou && ciclosDias.length > 1) {
+    mudou = false;
+    for (let i = 0; i < ciclosDias.length; i++) {
+      const total = ciclosDias[i].reduce((s, d) => s + d.qtd, 0);
+      if (total < CICLO_MIN_PECAS) {
+        if (i > 0) {
+          ciclosDias[i - 1] = ciclosDias[i - 1].concat(ciclosDias[i]);
+          ciclosDias.splice(i, 1);
+        } else {
+          ciclosDias[1] = ciclosDias[0].concat(ciclosDias[1]);
+          ciclosDias.splice(0, 1);
+        }
+        mudou = true;
+        break;
+      }
+    }
+  }
+
+  return ciclosDias.map((dias, idx) => {
+    const inicio = dias[0].data;
+    const fim = dias[dias.length - 1].data;
+    const totalPecas = dias.reduce((s, d) => s + d.qtd, 0);
+    const totalValor = dias.reduce((s, d) => s + d.valor, 0);
+    const duracao = Math.max(1, diffDias(inicio, fim));
+    const velocidade = totalPecas / duracao;
+    return { indice: idx, inicio, fim, dias, totalPecas, totalValor, duracao, velocidade };
+  });
+}
+
+function validarCicloPorOP(ciclo, producaoProduto) {
+  for (const op of producaoProduto) {
+    const dataOP = parseAnyDate(op.data_finalizacao);
+    if (!dataOP) continue;
+    const qtd = Number(op.quantidade) || 0;
+    if (qtd < OP_MIN_QTD) continue;
+    if (Math.abs(diffDias(ciclo.inicio, dataOP)) <= OP_JANELA_DIAS) return true;
+  }
+  return false;
+}
+
+function marcoAcumulado(ciclo, diasN) {
+  const alvo = new Date(ciclo.inicio.getTime() + diasN * 86400000);
+  let soma = 0;
+  for (const d of ciclo.dias) {
+    if (d.data <= alvo) soma += d.qtd;
+  }
+  const decorridos = diffDias(ciclo.inicio, new Date());
+  return { valor: soma, completo: decorridos >= diasN };
+}
+
+function processarProduto(prodData, periodoInicioISO, periodoFimISO) {
+  const ciclosBrutos = detectarCiclos(prodData.vendas);
+  const producaoFinalizada = prodData.producao;
+  const producaoTotal = producaoFinalizada.reduce((s, p) => s + (Number(p.quantidade) || 0), 0);
+
+  const ciclos = ciclosBrutos.map((c, idx) => {
+    const opConfirmado = validarCicloPorOP(c, producaoFinalizada);
+    const status = opConfirmado ? "OP✓ confirmado" : (idx === 0 ? "1ª leva" : "provável");
+    return { ...c, status, opConfirmado };
+  });
+
+  for (let i = 1; i < ciclos.length; i++) {
+    const anterior = ciclos[i - 1];
+    const atualC = ciclos[i];
+    if (anterior.totalPecas >= 10 && atualC.totalPecas >= 10) {
+      const ratio = atualC.velocidade / (anterior.velocidade || 1);
+      atualC.veredito = ratio >= 0.9 ? "✅ vale repetir" : ratio >= 0.6 ? "⚠️ repetir com cautela" : "❌ perdeu fôlego";
+      atualC.vsAnteriorPct = ratio * 100;
+    } else {
+      atualC.veredito = null;
+    }
+  }
+
+  const primeiraVendaGlobal = ciclosBrutos.length ? ciclosBrutos[0].dias[0].data : null;
+  const limiteINC = new Date(PRODUCAO_ARQUIVO_INICIO.getTime() + INC_MARGEM_DIAS * 86400000);
+  const inc = primeiraVendaGlobal ? primeiraVendaGlobal < limiteINC : false;
+
+  const vendidoPeriodo = prodData.vendas.reduce((s, v) => {
+    const d = parseAnyDate(v.data_venda);
+    if (d && isoDate(d) >= periodoInicioISO && isoDate(d) <= periodoFimISO) return s + (Number(v.quantidade) || 0);
+    return s;
+  }, 0);
+
+  const giroPeriodo = producaoTotal > 0 && !inc ? (vendidoPeriodo / producaoTotal) * 100 : (inc ? null : (producaoTotal === 0 ? null : 0));
+  const giroTotalVendido = prodData.vendas.reduce((s, v) => s + (Number(v.quantidade) || 0), 0);
+  const giroTotal = producaoTotal > 0 && !inc ? (giroTotalVendido / producaoTotal) * 100 : null;
+
+  return {
+    nome: prodData.nome, ref: prodData.ref, categoria: prodData.categoria,
+    producaoTotal, vendidoPeriodo, giroPeriodo, giroTotal, inc, ciclos,
+    temReposicao: ciclos.length > 1,
+  };
+}
+
+/* --------------------------------- Render ---------------------------------- */
+function corGiro(pct) {
+  if (pct === null || pct === undefined) return "neutral";
+  if (pct >= 40) return "good";
+  if (pct >= 20) return "warn";
+  return "danger";
+}
+function corVar(cls) {
+  return cls === "good" ? "var(--good)" : cls === "warn" ? "var(--warn)" : cls === "danger" ? "var(--danger)" : "var(--muted)";
+}
+
+function barraPct(pct, inc, tituloInc) {
+  if (inc) return `<span class="badge warn" title="${escapeHTML(tituloInc)}">⚠ dado incompleto</span>`;
+  if (pct === null || pct === undefined) return `<span class="muted">—</span>`;
+  const cls = corGiro(pct);
+  const largura = Math.max(0, Math.min(100, pct));
+  return `<span class="st-bar-wrap"><span class="st-bar-fill" style="width:${largura}%; background:${corVar(cls)}"></span></span><span class="mono badge ${cls}">${fmtPct(pct)}</span>`;
+}
+
+function renderKPIs() {
+  const total = produtosProcessados.length;
+  const comReposicao = produtosProcessados.filter((p) => p.temReposicao).length;
+  const comGiroPeriodo = produtosProcessados.filter((p) => p.giroPeriodo !== null && p.giroPeriodo !== undefined);
+  const giroMedioPeriodo = comGiroPeriodo.length ? comGiroPeriodo.reduce((s, p) => s + p.giroPeriodo, 0) / comGiroPeriodo.length : 0;
+  const comGiroTotal = produtosProcessados.filter((p) => p.giroTotal !== null && p.giroTotal !== undefined);
+  const giroMedioTotal = comGiroTotal.length ? comGiroTotal.reduce((s, p) => s + p.giroTotal, 0) / comGiroTotal.length : 0;
+
+  document.getElementById("kpi-total").textContent = fmtInt(total);
+  document.getElementById("kpi-reposicao").textContent = fmtInt(comReposicao);
+  const el1 = document.getElementById("kpi-giro-periodo");
+  el1.textContent = fmtPct(giroMedioPeriodo);
+  el1.className = "value " + corGiro(giroMedioPeriodo);
+  const el2 = document.getElementById("kpi-giro-total");
+  el2.textContent = fmtPct(giroMedioTotal);
+  el2.className = "value " + corGiro(giroMedioTotal);
+}
+
+function renderDetalheCiclos(p) {
+  return p.ciclos.map((c, idx) => {
+    const marco = marcoAcumulado(c, periodoDias);
+    const pctCiclo = c.totalPecas > 0 ? (marco.valor / c.totalPecas) * 100 : null;
+    const barra = pctCiclo === null
+      ? `<span class="muted">—</span>`
+      : `<span class="st-bar-wrap"><span class="st-bar-fill" style="width:${Math.min(100, pctCiclo)}%; background:${corVar(corGiro(pctCiclo))}"></span></span><span class="mono badge ${corGiro(pctCiclo)}">${fmtPct(pctCiclo)}${marco.completo ? "" : " (em curso)"}</span>`;
+    const veredito = c.veredito
+      ? `<span class="badge ${c.veredito.includes("✅") ? "good" : c.veredito.includes("⚠️") ? "warn" : "danger"}">${c.veredito}</span>`
+      : `<span class="muted">—</span>`;
+    const marcos = [7, 14, 21, 30, 60].map((n) => {
+      const m = marcoAcumulado(c, n);
+      return `${n}d: ${fmtInt(m.valor)}${m.completo ? "" : "*"}`;
+    }).join(" · ");
+    return `
+      <tr class="ciclo-detalhe">
+        <td></td>
+        <td colspan="2" class="mono">
+          Ciclo ${idx + 1} — ${fmtDataBR(c.inicio)} a ${fmtDataBR(c.fim)}
+          <span class="badge neutral">${c.status}</span>
+          <div class="marco-list">Acumulado desde o início do ciclo — ${marcos} <span title="Ciclo ainda não chegou nessa idade — valor parcial.">(* em curso)</span></div>
+        </td>
+        <td>${barra}</td>
+        <td class="num mono">${fmtInt(c.totalPecas)}</td>
+        <td class="mono">${c.velocidade.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}/dia</td>
+        <td>${veredito}</td>
+      </tr>`;
+  }).join("");
+}
+
+function renderTabela() {
+  const tbody = document.getElementById("ciclos-body");
+  let lista = produtosProcessados.slice();
+
+  if (buscaAtual) {
+    const q = buscaAtual.toLowerCase();
+    lista = lista.filter((p) => p.nome.toLowerCase().includes(q));
+  }
+  if (categoriaAtual) lista = lista.filter((p) => p.categoria === categoriaAtual);
+  if (soReposicaoAtual) lista = lista.filter((p) => p.temReposicao);
+
+  lista.sort((a, b) => {
+    let va = sortKey === "ciclos.length" ? a.ciclos.length : a[sortKey];
+    let vb = sortKey === "ciclos.length" ? b.ciclos.length : b[sortKey];
+    if (va === null || va === undefined) va = -Infinity;
+    if (vb === null || vb === undefined) vb = -Infinity;
+    if (typeof va === "string") return va.localeCompare(vb) * sortDir;
+    return (va - vb) * sortDir;
+  });
+
+  if (!lista.length) {
+    tbody.innerHTML = `<tr><td colspan="7" class="empty-state">Nenhum produto nesse filtro.</td></tr>`;
+    return;
+  }
+
+  const linhas = [];
+  for (const p of lista) {
+    const temCiclos = p.ciclos.length > 1;
+    linhas.push(`
+      <tr class="produto-row ${temCiclos ? "expandivel" : ""}">
+        <td>${temCiclos ? `<button class="btn-expand" data-nome="${escapeHTML(p.nome)}">${expandido.has(p.nome) ? "▾" : "▸"} 🔄</button>` : ""}</td>
+        <td class="mono">${escapeHTML(p.ref || "—")}</td>
+        <td>${escapeHTML(p.nome)}${p.categoria ? `<div class="muted" style="font-size:11px">${escapeHTML(p.categoria)}</div>` : ""}</td>
+        <td>${barraPct(p.giroPeriodo, p.inc, "Primeira venda registrada muito perto do início do arquivo de produção (14/05/2025) — a produção total pode estar incompleta, então o giro poderia passar de 100%.")}</td>
+        <td class="num mono">${fmtInt(p.vendidoPeriodo)}</td>
+        <td class="num mono">${fmtInt(p.producaoTotal)}</td>
+        <td class="mono">${p.ciclos.length} ${p.ciclos.length === 1 ? "ciclo" : "ciclos"}</td>
+      </tr>`);
+    if (temCiclos && expandido.has(p.nome)) linhas.push(renderDetalheCiclos(p));
+  }
+  tbody.innerHTML = linhas.join("");
+
+  document.querySelectorAll(".btn-expand").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const nome = btn.dataset.nome;
+      if (expandido.has(nome)) expandido.delete(nome); else expandido.add(nome);
+      renderTabela();
+    });
+  });
+}
+
+function recalcularEExibir() {
+  const hoje = new Date();
+  const inicio = new Date();
+  inicio.setDate(inicio.getDate() - periodoDias);
+  const periodoInicioISO = isoDate(inicio);
+  const periodoFimISO = isoDate(hoje);
+  produtosProcessados = [...porProdutoMap.values()].map((p) => processarProduto(p, periodoInicioISO, periodoFimISO));
+  renderKPIs();
+  renderTabela();
+}
+
+/* --------------------------------- Eventos ---------------------------------- */
+document.getElementById("period-seg").addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-dias]");
+  if (!btn) return;
+  document.querySelectorAll("#period-seg button").forEach((b) => b.classList.remove("active"));
+  btn.classList.add("active");
+  periodoDias = Number(btn.dataset.dias);
+  document.getElementById("periodo-livre").value = "";
+  recalcularEExibir();
+});
+
+document.getElementById("btn-aplicar-livre").addEventListener("click", () => {
+  const v = Number(document.getElementById("periodo-livre").value);
+  if (!v || v < 1) { alert("Digite um número de dias válido."); return; }
+  periodoDias = Math.round(v);
+  document.querySelectorAll("#period-seg button").forEach((b) => b.classList.remove("active"));
+  recalcularEExibir();
+});
+
+document.getElementById("busca").addEventListener("input", debounce((e) => {
+  buscaAtual = e.target.value.trim();
+  renderTabela();
+}, 250));
+
+document.getElementById("filtro-categoria").addEventListener("change", (e) => {
+  categoriaAtual = e.target.value;
+  renderTabela();
+});
+
+document.getElementById("filtro-reposicao").addEventListener("change", (e) => {
+  soReposicaoAtual = e.target.checked;
+  renderTabela();
+});
+
+document.querySelectorAll("#ciclos-thead th[data-key]").forEach((th) => {
+  th.addEventListener("click", () => {
+    const key = th.dataset.key;
+    if (sortKey === key) sortDir *= -1; else { sortKey = key; sortDir = -1; }
+    document.querySelectorAll("#ciclos-thead th").forEach((t) => t.classList.remove("sorted"));
+    th.classList.add("sorted");
+    renderTabela();
+  });
+});
+
+document.getElementById("btn-tema").addEventListener("click", toggleTema);
+document.getElementById("btn-refresh").addEventListener("click", carregar);
+
+/* ---------------------------------- Carga ------------------------------------ */
+async function carregar() {
+  setConnStatus("loading", "carregando…");
+  document.getElementById("footer-status").textContent = "Buscando dados do cache…";
+  try {
+    const json = await apiGetRaw("ciclos-dados");
+    const vendas = json.vendas || [];
+    const producao = json.producao || [];
+    porProdutoMap = agruparPorProduto(vendas, producao);
+
+    const categorias = [...new Set(vendas.map((v) => v.categoria).filter(Boolean))].sort();
+    const sel = document.getElementById("filtro-categoria");
+    sel.innerHTML = `<option value="">Todas categorias</option>` + categorias.map((c) => `<option value="${escapeHTML(c)}">${escapeHTML(c)}</option>`).join("");
+
+    recalcularEExibir();
+
+    const sinc = json.sincronizadoAte || [];
+    const vendasSinc = sinc.find((s) => s.fonte === "vendas");
+    const producaoSinc = sinc.find((s) => s.fonte === "producao");
+    document.getElementById("footer-status").textContent =
+      `${fmtInt(vendas.length)} linhas de venda · ${fmtInt(producao.length)} OPs finalizadas em cache` +
+      (vendasSinc ? ` · vendas sincronizadas até ${vendasSinc.ultima_data_sincronizada}` : " · vendas ainda não sincronizadas") +
+      (producaoSinc ? ` · produção até ${producaoSinc.ultima_data_sincronizada}` : " · produção ainda não sincronizada");
+    setConnStatus("ok", "conectado");
+    setLastUpdate();
+    document.getElementById("last-update-footer").textContent = document.getElementById("last-update").textContent;
+  } catch (err) {
+    console.error(err);
+    setConnStatus("err", "erro na conexão");
+    document.getElementById("footer-status").textContent = "Erro: " + err.message;
+    document.getElementById("ciclos-body").innerHTML = `<tr><td colspan="7" class="empty-state">${escapeHTML(err.message)}</td></tr>`;
+  }
+}
+
+initTheme();
+carregar();
+</script>
+</body>
+</html>
