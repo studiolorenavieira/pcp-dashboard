@@ -647,6 +647,7 @@ const NAV_ITEMS = [
   { href: "producao.html", icon: "▤", label: "Produção" },
   { href: "pcp.html", icon: "⚙", label: "Sugestão PCP" },
   { href: "produtos.html", icon: "▥", label: "Curva ABC" },
+  { href: "ciclos.html", icon: "🔄", label: "Sell-through por Ciclo" },
 ];
 
 function renderSidebar(activeHref) {
