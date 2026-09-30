@@ -145,9 +145,9 @@
 
     <div class="kpi-row" id="kpi-row">
       <div class="kpi"><div class="label">Produtos analisados</div><div class="value" id="kpi-total">—</div></div>
+      <div class="kpi"><div class="label">Giro total médio (vida toda)</div><div class="value" id="kpi-giro-total">—</div></div>
       <div class="kpi"><div class="label">Com reposição (2+ ciclos)</div><div class="value" id="kpi-reposicao">—</div></div>
       <div class="kpi"><div class="label">Giro médio no período</div><div class="value" id="kpi-giro-periodo">—</div></div>
-      <div class="kpi"><div class="label">Giro total médio (vida toda)</div><div class="value" id="kpi-giro-total">—</div></div>
     </div>
 
     <div class="panel">
@@ -157,6 +157,7 @@
       <div class="filters-row">
         <input type="text" id="busca" placeholder="Buscar por nome…" />
         <select id="filtro-categoria"><option value="">Todas categorias</option></select>
+        <select id="filtro-colecao"><option value="">Todas coleções</option></select>
         <label class="checkbox-filter">
           <input type="checkbox" id="filtro-reposicao" />
           Só com reposição
@@ -169,13 +170,15 @@
               <th></th>
               <th data-key="ref">Ref</th>
               <th data-key="nome">Produto</th>
-              <th data-key="giroPeriodo" title="Vendido no período selecionado ÷ produção TOTAL real do produto. Base confiável — é a produção inteira já registrada.">Giro no período</th>
+              <th data-key="giroTotal" title="Vendido na VIDA TODA do produto ÷ produção total (todas as OPs, todos os ciclos). Este é o dado principal da tela — mostra o quanto desse produto já saiu desde sempre, sem depender do período selecionado no topo.">Giro (vida toda)</th>
+              <th data-key="ritmoVidaToda" class="num" title="Vendido na vida toda ÷ dias desde a primeira venda registrada. Mostra a VELOCIDADE de venda — dois produtos podem ter o mesmo % vendido, mas um levou 10 dias pra chegar lá e o outro 100.">Ritmo (peças/dia)</th>
+              <th data-key="giroPeriodo" title="Vendido dentro do período selecionado no topo (calendário) ÷ produção total. Recorte específico — pode ser bem diferente do giro vida toda se o produto for mais antigo ou tiver ciclos passados.">Giro no período</th>
               <th data-key="vendidoPeriodo" class="num" title="Peças vendidas dentro do período selecionado no topo.">Vendido no período</th>
               <th data-key="producaoTotal" class="num" title="Soma de todas as OPs finalizadas desse produto (todo o histórico).">Produção total</th>
               <th data-key="ciclos.length" title="Quantidade de ciclos de venda detectados (gap ≥ 21 dias sem vender = novo ciclo).">Ciclos</th>
             </tr>
           </thead>
-          <tbody id="ciclos-body"><tr><td colspan="7" class="empty-state">Carregando…</td></tr></tbody>
+          <tbody id="ciclos-body"><tr><td colspan="9" class="empty-state">Carregando…</td></tr></tbody>
         </table>
       </div>
     </div>
@@ -205,9 +208,10 @@ let porProdutoMap = new Map();
 let produtosProcessados = [];
 let periodoDias = 30;
 let categoriaAtual = "";
+let colecaoAtual = "";
 let buscaAtual = "";
 let soReposicaoAtual = false;
-let sortKey = "giroPeriodo";
+let sortKey = "giroTotal";
 let sortDir = -1;
 let expandido = new Set();
 
@@ -243,15 +247,17 @@ function agruparPorProduto(vendas, producao) {
   const map = new Map();
   for (const v of vendas) {
     const nome = v.produto_nome || "Produto sem nome";
-    if (!map.has(nome)) map.set(nome, { nome, ref: v.produto_ref, categoria: v.categoria || null, vendas: [], producao: [] });
+    if (!map.has(nome)) map.set(nome, { nome, ref: v.produto_ref, categoria: v.categoria || null, vendas: [], producao: [], colecoes: new Set() });
     const p = map.get(nome);
     p.vendas.push(v);
     if (!p.categoria && v.categoria) p.categoria = v.categoria;
   }
   for (const p2 of producao) {
     const nome = p2.produto_nome || "Produto sem nome";
-    if (!map.has(nome)) map.set(nome, { nome, ref: p2.produto_ref, categoria: null, vendas: [], producao: [] });
-    map.get(nome).producao.push(p2);
+    if (!map.has(nome)) map.set(nome, { nome, ref: p2.produto_ref, categoria: null, vendas: [], producao: [], colecoes: new Set() });
+    const p = map.get(nome);
+    p.producao.push(p2);
+    if (p2.colecao) p.colecoes.add(p2.colecao);
   }
   return map;
 }
@@ -373,9 +379,16 @@ function processarProduto(prodData, periodoInicioISO, periodoFimISO) {
   const giroTotalVendido = prodData.vendas.reduce((s, v) => s + (Number(v.quantidade) || 0), 0);
   const giroTotal = producaoTotal > 0 && !inc ? (giroTotalVendido / producaoTotal) * 100 : null;
 
+  // Ritmo de venda na vida toda: total vendido ÷ dias desde a primeira venda
+  // registrada até hoje. Mede VELOCIDADE, não só volume — dois produtos com o
+  // mesmo % vendido podem ter levado 10 ou 100 dias pra chegar lá.
+  const diasVidaToda = primeiraVendaGlobal ? Math.max(1, diffDias(primeiraVendaGlobal, new Date())) : null;
+  const ritmoVidaToda = diasVidaToda && !inc ? giroTotalVendido / diasVidaToda : null;
+
   return {
     nome: prodData.nome, ref: prodData.ref, categoria: prodData.categoria,
-    producaoTotal, vendidoPeriodo, giroPeriodo, giroTotal, inc, ciclos,
+    colecoes: [...(prodData.colecoes || [])],
+    producaoTotal, vendidoPeriodo, giroPeriodo, giroTotal, ritmoVidaToda, diasVidaToda, inc, ciclos,
     temReposicao: ciclos.length > 1,
   };
 }
@@ -423,7 +436,7 @@ function renderDetalheCiclos(p) {
     const pctCiclo = c.totalPecas > 0 ? (marco.valor / c.totalPecas) * 100 : null;
     const barra = pctCiclo === null
       ? `<span class="muted">—</span>`
-      : `<span class="st-bar-wrap"><span class="st-bar-fill" style="width:${Math.min(100, pctCiclo)}%; background:${corVar(corGiro(pctCiclo))}"></span></span><span class="mono badge ${corGiro(pctCiclo)}">${fmtPct(pctCiclo)}${marco.completo ? "" : " (em curso)"}</span>`;
+      : `<span class="st-bar-wrap" title="Vendido nos primeiros ${periodoDias} dias DESTE ciclo (contando da data de início dele) ÷ total que este ciclo já vendeu até hoje. Não é comparável com o giro no período do produto — aqui a contagem começa no início do ciclo, não numa data fixa do calendário."><span class="st-bar-fill" style="width:${Math.min(100, pctCiclo)}%; background:${corVar(corGiro(pctCiclo))}"></span></span><span class="mono badge ${corGiro(pctCiclo)}" title="Vendido nos primeiros ${periodoDias} dias deste ciclo ÷ total vendido do ciclo até agora.">${fmtPct(pctCiclo)}${marco.completo ? "" : " (em curso)"}</span>`;
     const veredito = c.veredito
       ? `<span class="badge ${c.veredito.includes("✅") ? "good" : c.veredito.includes("⚠️") ? "warn" : "danger"}">${c.veredito}</span>`
       : `<span class="muted">—</span>`;
@@ -439,9 +452,11 @@ function renderDetalheCiclos(p) {
           <span class="badge neutral">${c.status}</span>
           <div class="marco-list">Acumulado desde o início do ciclo — ${marcos} <span title="Ciclo ainda não chegou nessa idade — valor parcial.">(* em curso)</span></div>
         </td>
+        <td><span class="muted">—</span></td>
+        <td><span class="muted">—</span></td>
         <td>${barra}</td>
-        <td class="num mono">${fmtInt(c.totalPecas)}</td>
-        <td class="mono">${c.velocidade.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}/dia</td>
+        <td class="num mono"><span class="muted" style="display:block;font-size:10px;">total no ciclo</span>${fmtInt(c.totalPecas)}</td>
+        <td class="mono"><span class="muted" style="display:block;font-size:10px;">ritmo do ciclo</span>${c.velocidade.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}/dia</td>
         <td>${veredito}</td>
       </tr>`;
   }).join("");
@@ -456,6 +471,7 @@ function renderTabela() {
     lista = lista.filter((p) => p.nome.toLowerCase().includes(q));
   }
   if (categoriaAtual) lista = lista.filter((p) => p.categoria === categoriaAtual);
+  if (colecaoAtual) lista = lista.filter((p) => p.colecoes.includes(colecaoAtual));
   if (soReposicaoAtual) lista = lista.filter((p) => p.temReposicao);
 
   lista.sort((a, b) => {
@@ -468,7 +484,7 @@ function renderTabela() {
   });
 
   if (!lista.length) {
-    tbody.innerHTML = `<tr><td colspan="7" class="empty-state">Nenhum produto nesse filtro.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="9" class="empty-state">Nenhum produto nesse filtro.</td></tr>`;
     return;
   }
 
@@ -480,6 +496,8 @@ function renderTabela() {
         <td>${temCiclos ? `<button class="btn-expand" data-nome="${escapeHTML(p.nome)}">${expandido.has(p.nome) ? "▾" : "▸"} 🔄</button>` : ""}</td>
         <td class="mono">${escapeHTML(p.ref || "—")}</td>
         <td>${escapeHTML(p.nome)}${p.categoria ? `<div class="muted" style="font-size:11px">${escapeHTML(p.categoria)}</div>` : ""}</td>
+        <td>${barraPct(p.giroTotal, p.inc, "Primeira venda registrada muito perto do início do arquivo de produção (14/05/2025) — a produção total pode estar incompleta, então o giro poderia passar de 100%.")}</td>
+        <td class="num mono">${p.ritmoVidaToda === null || p.ritmoVidaToda === undefined ? `<span class="muted">—</span>` : p.ritmoVidaToda.toLocaleString("pt-BR", { maximumFractionDigits: 2 }) + "/dia"}</td>
         <td>${barraPct(p.giroPeriodo, p.inc, "Primeira venda registrada muito perto do início do arquivo de produção (14/05/2025) — a produção total pode estar incompleta, então o giro poderia passar de 100%.")}</td>
         <td class="num mono">${fmtInt(p.vendidoPeriodo)}</td>
         <td class="num mono">${fmtInt(p.producaoTotal)}</td>
@@ -538,6 +556,11 @@ document.getElementById("filtro-categoria").addEventListener("change", (e) => {
   renderTabela();
 });
 
+document.getElementById("filtro-colecao").addEventListener("change", (e) => {
+  colecaoAtual = e.target.value;
+  renderTabela();
+});
+
 document.getElementById("filtro-reposicao").addEventListener("change", (e) => {
   soReposicaoAtual = e.target.checked;
   renderTabela();
@@ -570,6 +593,10 @@ async function carregar() {
     const sel = document.getElementById("filtro-categoria");
     sel.innerHTML = `<option value="">Todas categorias</option>` + categorias.map((c) => `<option value="${escapeHTML(c)}">${escapeHTML(c)}</option>`).join("");
 
+    const colecoes = [...new Set(producao.map((p) => p.colecao).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+    const selColecao = document.getElementById("filtro-colecao");
+    selColecao.innerHTML = `<option value="">Todas coleções</option>` + colecoes.map((c) => `<option value="${escapeHTML(c)}">${escapeHTML(c)}</option>`).join("");
+
     recalcularEExibir();
 
     const sinc = json.sincronizadoAte || [];
@@ -586,7 +613,7 @@ async function carregar() {
     console.error(err);
     setConnStatus("err", "erro na conexão");
     document.getElementById("footer-status").textContent = "Erro: " + err.message;
-    document.getElementById("ciclos-body").innerHTML = `<tr><td colspan="7" class="empty-state">${escapeHTML(err.message)}</td></tr>`;
+    document.getElementById("ciclos-body").innerHTML = `<tr><td colspan="9" class="empty-state">${escapeHTML(err.message)}</td></tr>`;
   }
 }
 
