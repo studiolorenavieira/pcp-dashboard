@@ -158,6 +158,7 @@
         <input type="text" id="busca" placeholder="Buscar por nome…" />
         <select id="filtro-categoria"><option value="">Todas categorias</option></select>
         <select id="filtro-colecao"><option value="">Todas coleções</option></select>
+        <select id="filtro-cor"><option value="">Todas cores</option></select>
         <label class="checkbox-filter">
           <input type="checkbox" id="filtro-reposicao" />
           Só com reposição
@@ -175,10 +176,11 @@
               <th data-key="giroPeriodo" title="Vendido dentro do período selecionado no topo (calendário) ÷ produção total. Recorte específico — pode ser bem diferente do giro vida toda se o produto for mais antigo ou tiver ciclos passados.">Giro no período</th>
               <th data-key="vendidoPeriodo" class="num" title="Peças vendidas dentro do período selecionado no topo.">Vendido no período</th>
               <th data-key="producaoTotal" class="num" title="Soma de todas as OPs finalizadas desse produto (todo o histórico).">Produção total</th>
-              <th data-key="ciclos.length" title="Quantidade de ciclos de venda detectados (gap ≥ 21 dias sem vender = novo ciclo).">Ciclos</th>
+              <th data-key="estoqueAtual" class="num" title="Saldo em estoque agora (Estoque Loja), somado por cor/tamanho. Vem do mesmo cache de estoque usado no resto do dashboard.">Estoque atual</th>
+              <th data-key="ciclos.length" title="Quantidade de CICLOS DE VENDA detectados (gap ≥ 21 dias sem vender = novo ciclo). Não é a quantidade de produções/reposições — é sobre o padrão de venda.">Ciclos de venda</th>
             </tr>
           </thead>
-          <tbody id="ciclos-body"><tr><td colspan="9" class="empty-state">Carregando…</td></tr></tbody>
+          <tbody id="ciclos-body"><tr><td colspan="10" class="empty-state">Carregando…</td></tr></tbody>
         </table>
       </div>
     </div>
@@ -209,11 +211,13 @@ let produtosProcessados = [];
 let periodoDias = 30;
 let categoriaAtual = "";
 let colecaoAtual = "";
+let corAtual = "";
 let buscaAtual = "";
 let soReposicaoAtual = false;
 let sortKey = "giroTotal";
 let sortDir = -1;
 let expandido = new Set();
+let estoqueMap = new Map();
 
 /* ---------------------------- Tema claro/escuro ---------------------------- */
 function initTheme() {
@@ -385,10 +389,26 @@ function processarProduto(prodData, periodoInicioISO, periodoFimISO) {
   const diasVidaToda = primeiraVendaGlobal ? Math.max(1, diffDias(primeiraVendaGlobal, new Date())) : null;
   const ritmoVidaToda = diasVidaToda && !inc ? giroTotalVendido / diasVidaToda : null;
 
+  // Cores vendidas na vida toda do produto, ordenadas da mais pra menos vendida.
+  const coresMap = new Map();
+  for (const v of prodData.vendas) {
+    const cor = v.cor || null;
+    if (!cor) continue;
+    const qtd = Number(v.quantidade) || 0;
+    coresMap.set(cor, (coresMap.get(cor) || 0) + qtd);
+  }
+  const coresVendidas = [...coresMap.entries()]
+    .map(([cor, qtd]) => ({ cor, qtd }))
+    .filter((c) => c.qtd > 0)
+    .sort((a, b) => b.qtd - a.qtd);
+
+  const estoqueAtual = estoqueMap.has(prodData.ref) ? estoqueMap.get(prodData.ref) : null;
+
   return {
     nome: prodData.nome, ref: prodData.ref, categoria: prodData.categoria,
     colecoes: [...(prodData.colecoes || [])],
     producaoTotal, vendidoPeriodo, giroPeriodo, giroTotal, ritmoVidaToda, diasVidaToda, inc, ciclos,
+    coresVendidas, estoqueAtual,
     temReposicao: ciclos.length > 1,
   };
 }
@@ -457,9 +477,25 @@ function renderDetalheCiclos(p) {
         <td>${barra}</td>
         <td class="num mono"><span class="muted" style="display:block;font-size:10px;">total no ciclo</span>${fmtInt(c.totalPecas)}</td>
         <td class="mono"><span class="muted" style="display:block;font-size:10px;">ritmo do ciclo</span>${c.velocidade.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}/dia</td>
+        <td><span class="muted">—</span></td>
         <td>${veredito}</td>
       </tr>`;
   }).join("");
+}
+
+function renderDetalheCores(p) {
+  const total = p.coresVendidas.reduce((s, c) => s + c.qtd, 0) || 1;
+  const chips = p.coresVendidas.map((c) => {
+    const pct = (c.qtd / total) * 100;
+    return `<span class="badge neutral" style="margin-right:6px;">${escapeHTML(c.cor)}: ${fmtInt(c.qtd)} (${pct.toFixed(0)}%)</span>`;
+  }).join("");
+  return `
+    <tr class="ciclo-detalhe cores-detalhe">
+      <td></td>
+      <td colspan="9" class="mono">
+        <span class="muted" style="margin-right:8px;">Cores vendidas (vida toda):</span>${chips}
+      </td>
+    </tr>`;
 }
 
 function renderTabela() {
@@ -472,6 +508,7 @@ function renderTabela() {
   }
   if (categoriaAtual) lista = lista.filter((p) => p.categoria === categoriaAtual);
   if (colecaoAtual) lista = lista.filter((p) => p.colecoes.includes(colecaoAtual));
+  if (corAtual) lista = lista.filter((p) => p.coresVendidas.some((c) => c.cor === corAtual));
   if (soReposicaoAtual) lista = lista.filter((p) => p.temReposicao);
 
   lista.sort((a, b) => {
@@ -484,16 +521,18 @@ function renderTabela() {
   });
 
   if (!lista.length) {
-    tbody.innerHTML = `<tr><td colspan="9" class="empty-state">Nenhum produto nesse filtro.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="10" class="empty-state">Nenhum produto nesse filtro.</td></tr>`;
     return;
   }
 
   const linhas = [];
   for (const p of lista) {
     const temCiclos = p.ciclos.length > 1;
+    const temCores = p.coresVendidas.length > 0;
+    const expansivel = temCiclos || temCores;
     linhas.push(`
-      <tr class="produto-row ${temCiclos ? "expandivel" : ""}">
-        <td>${temCiclos ? `<button class="btn-expand" data-nome="${escapeHTML(p.nome)}">${expandido.has(p.nome) ? "▾" : "▸"} 🔄</button>` : ""}</td>
+      <tr class="produto-row ${expansivel ? "expandivel" : ""}">
+        <td>${expansivel ? `<button class="btn-expand" data-nome="${escapeHTML(p.nome)}">${expandido.has(p.nome) ? "▾" : "▸"}${temCiclos ? " 🔄" : ""}</button>` : ""}</td>
         <td class="mono">${escapeHTML(p.ref || "—")}</td>
         <td>${escapeHTML(p.nome)}${p.categoria ? `<div class="muted" style="font-size:11px">${escapeHTML(p.categoria)}</div>` : ""}</td>
         <td>${barraPct(p.giroTotal, p.inc, "Primeira venda registrada muito perto do início do arquivo de produção (14/05/2025) — a produção total pode estar incompleta, então o giro poderia passar de 100%.")}</td>
@@ -501,9 +540,13 @@ function renderTabela() {
         <td>${barraPct(p.giroPeriodo, p.inc, "Primeira venda registrada muito perto do início do arquivo de produção (14/05/2025) — a produção total pode estar incompleta, então o giro poderia passar de 100%.")}</td>
         <td class="num mono">${fmtInt(p.vendidoPeriodo)}</td>
         <td class="num mono">${fmtInt(p.producaoTotal)}</td>
+        <td class="num mono">${p.estoqueAtual === null || p.estoqueAtual === undefined ? `<span class="muted">—</span>` : fmtInt(p.estoqueAtual)}</td>
         <td class="mono">${p.ciclos.length} ${p.ciclos.length === 1 ? "ciclo" : "ciclos"}</td>
       </tr>`);
-    if (temCiclos && expandido.has(p.nome)) linhas.push(renderDetalheCiclos(p));
+    if (expansivel && expandido.has(p.nome)) {
+      if (temCores) linhas.push(renderDetalheCores(p));
+      if (temCiclos) linhas.push(renderDetalheCiclos(p));
+    }
   }
   tbody.innerHTML = linhas.join("");
 
@@ -561,6 +604,11 @@ document.getElementById("filtro-colecao").addEventListener("change", (e) => {
   renderTabela();
 });
 
+document.getElementById("filtro-cor").addEventListener("change", (e) => {
+  corAtual = e.target.value;
+  renderTabela();
+});
+
 document.getElementById("filtro-reposicao").addEventListener("change", (e) => {
   soReposicaoAtual = e.target.checked;
   renderTabela();
@@ -587,6 +635,8 @@ async function carregar() {
     const json = await apiGetRaw("ciclos-dados");
     const vendas = json.vendas || [];
     const producao = json.producao || [];
+    const estoque = json.estoque || [];
+    estoqueMap = new Map(estoque.map((e) => [e.referencia, Number(e.estoque_total) || 0]));
     porProdutoMap = agruparPorProduto(vendas, producao);
 
     const categorias = [...new Set(vendas.map((v) => v.categoria).filter(Boolean))].sort();
@@ -596,6 +646,10 @@ async function carregar() {
     const colecoes = [...new Set(producao.map((p) => p.colecao).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
     const selColecao = document.getElementById("filtro-colecao");
     selColecao.innerHTML = `<option value="">Todas coleções</option>` + colecoes.map((c) => `<option value="${escapeHTML(c)}">${escapeHTML(c)}</option>`).join("");
+
+    const cores = [...new Set(vendas.map((v) => v.cor).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+    const selCor = document.getElementById("filtro-cor");
+    selCor.innerHTML = `<option value="">Todas cores</option>` + cores.map((c) => `<option value="${escapeHTML(c)}">${escapeHTML(c)}</option>`).join("");
 
     recalcularEExibir();
 
@@ -613,7 +667,7 @@ async function carregar() {
     console.error(err);
     setConnStatus("err", "erro na conexão");
     document.getElementById("footer-status").textContent = "Erro: " + err.message;
-    document.getElementById("ciclos-body").innerHTML = `<tr><td colspan="9" class="empty-state">${escapeHTML(err.message)}</td></tr>`;
+    document.getElementById("ciclos-body").innerHTML = `<tr><td colspan="10" class="empty-state">${escapeHTML(err.message)}</td></tr>`;
   }
 }
 
