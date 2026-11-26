@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Alertas · PCP Studio Lorena Vieira</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="shared.css" />
+</head>
+<body>
+<div class="app">
+  <div id="sidebar-root"></div>
+  <main class="main">
+    <div class="page-header">
+      <div>
+        <h1>Alertas</h1>
+        <div class="desc">O que merece conferência: estoque parado, ajustes manuais de estoque e movimentações fora do fluxo normal.</div>
+      </div>
+      <div class="controls">
+        <div class="seg" id="periodo">
+          <button data-d="30">30 dias</button>
+          <button data-d="60" class="active">60 dias</button>
+          <button data-d="180">180 dias</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="kpi-row">
+      <div class="kpi"><div class="label">Estoque parado</div><div class="value danger" id="k-parado">—</div><div class="sub" id="k-parado-sub"></div></div>
+      <div class="kpi"><div class="label">Ajustes manuais</div><div class="value warn" id="k-man">—</div><div class="sub">ajustes à mão e balanços</div></div>
+      <div class="kpi"><div class="label">Saídas da loja fora do fluxo</div><div class="value warn" id="k-fora">—</div><div class="sub">para produção, lavagem, consertos…</div></div>
+      <div class="kpi"><div class="label">Saldo negativo</div><div class="value danger" id="k-neg">—</div><div class="sub">grades com estoque abaixo de zero</div></div>
+    </div>
+
+    <div id="conteudo"><div class="empty-state">Carregando…</div></div>
+  </main>
+</div>
+
+<script src="shared.js"></script>
+<script src="pcp-core.js"></script>
+<script>
+renderSidebar("alertas.html");
+let DADOS = null;
+let dias = 60;
+
+function tabela(titulo, explica, cab, linhas) {
+  return `<div class="panel secao">
+    <div class="panel-header"><h2>${titulo} <span class="muted">(${linhas.length})</span></h2><span class="muted" style="font-size:12px">${explica}</span></div>
+    ${linhas.length ? `<div class="table-wrap"><table><thead><tr>${cab.map((c) => `<th${c.num ? ' class="num"' : ""}>${c.t}</th>`).join("")}</tr></thead>
+      <tbody>${linhas.join("")}</tbody></table></div>` : `<div class="empty-state">Nada para conferir.</div>`}
+  </div>`;
+}
+
+async function render() {
+  const alertas = await pcp2("alertas", { dias });
+  const produtos = PCPCore.agruparProdutos(DADOS.grades, DADOS.lancamentos, DADOS.config);
+  const parados = produtos.filter((p) => p.veredito === "LIQUIDAR")
+    .map((p) => ({ ...p, pecas: p.dispLoja + p.estProducao, valor: p.grades.reduce((s, g) => s + (g.dispLoja + g.estProducao), 0) * p.preco }))
+    .sort((a, b) => b.valor - a.valor);
+
+  document.getElementById("k-parado").textContent = fmtInt(parados.reduce((s, p) => s + p.pecas, 0)) + " pç";
+  document.getElementById("k-parado-sub").textContent = `${fmtBRL(parados.reduce((s, p) => s + p.valor, 0))} a preço de venda`;
+  document.getElementById("k-man").textContent = fmtInt(alertas.manuais.length);
+  document.getElementById("k-fora").textContent = fmtInt(alertas.fora_do_fluxo.length);
+  document.getElementById("k-neg").textContent = fmtInt(alertas.negativos.length);
+
+  const q = (v) => (Math.abs(Number(v)) >= 100000 ? `<b style="color:var(--danger)">${fmtInt(v)}</b>` : fmtInt(v));
+  document.getElementById("conteudo").innerHTML =
+    tabela("Estoque parado", `Com estoque e sem venda há mais de ${DADOS.config.parado_dias} dias — candidatos ao bazar.`,
+      [{ t: "Peça" }, { t: "Categoria" }, { t: "Peças", num: 1 }, { t: "Sem venda há", num: 1 }, { t: "Valor (venda)", num: 1 }],
+      parados.map((p) => `<tr><td><b>${escapeHTML(p.produto)}</b></td><td>${escapeHTML(p.grupo)}</td><td class="num">${fmtInt(p.pecas)}</td>
+        <td class="num">${p.diasParado === null ? "sem venda" : p.diasParado + " dias"}</td><td class="num">${fmtBRL(p.valor)}</td></tr>`)) +
+    tabela("Ajustes manuais e balanços", "Movimentações digitadas à mão ou por contagem de inventário (não vieram de venda, OP ou transferência). Conferir se têm justificativa.",
+      [{ t: "Data" }, { t: "Tipo" }, { t: "Peça" }, { t: "Cor / Tam." }, { t: "Depósito" }, { t: "Operação" }, { t: "Qtd.", num: 1 }, { t: "Observação" }],
+      alertas.manuais.map((m) => `<tr><td>${fmtDataHora(m.data)}</td><td>${m.tipo === "Balanco" ? "Balanço" : "Ajuste manual"}</td><td>${escapeHTML(m.produto)}</td><td>${escapeHTML(m.cor || "—")} / ${escapeHTML(m.tamanho || "—")}</td>
+        <td>${escapeHTML(DEPOSITOS[m.deposito] || m.deposito)}</td><td>${escapeHTML(m.operacao)}</td><td class="num">${q(m.quantidade)}</td>
+        <td class="muted" style="white-space:normal">${escapeHTML(m.observacao || "")}</td></tr>`)) +
+    tabela("Saídas da loja fora do fluxo", "Peças que saíram do Estoque Loja para outro depósito que não é venda nem bazar.",
+      [{ t: "Data" }, { t: "Peça" }, { t: "Cor / Tam." }, { t: "Para" }, { t: "Qtd.", num: 1 }, { t: "Observação" }],
+      alertas.fora_do_fluxo.map((m) => `<tr><td>${fmtDataHora(m.data)}</td><td>${escapeHTML(m.produto)}</td><td>${escapeHTML(m.cor || "—")} / ${escapeHTML(m.tamanho || "—")}</td>
+        <td>${escapeHTML(DEPOSITOS[m.arm_destino] || m.arm_destino)}</td><td class="num">${fmtInt(m.quantidade)}</td>
+        <td class="muted" style="white-space:normal">${escapeHTML(m.observacao || "")}</td></tr>`)) +
+    tabela("Saldo negativo na loja", "O sistema mostra menos de zero peças — geralmente venda lançada antes da transferência.",
+      [{ t: "Peça" }, { t: "Cor / Tam." }, { t: "Real", num: 1 }, { t: "Separado", num: 1 }, { t: "Disponível", num: 1 }],
+      alertas.negativos.map((n) => `<tr><td>${escapeHTML(n.produto)}</td><td>${escapeHTML(n.cor || "—")} / ${escapeHTML(n.tamanho || "—")}</td>
+        <td class="num">${fmtInt(n.real)}</td><td class="num">${fmtInt(n.comprometida)}</td><td class="num">${fmtInt(n.disponivel)}</td></tr>`));
+}
+
+document.getElementById("periodo").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  dias = Number(b.dataset.d);
+  document.querySelectorAll("#periodo button").forEach((x) => x.classList.toggle("active", x === b));
+  render().catch((err) => alert(err.message));
+});
+
+(async function () {
+  try {
+    DADOS = await pcp2("dados");
+    await render();
+    setConnStatus("ok", "dados carregados"); setAtualizacao(DADOS);
+  } catch (err) {
+    setConnStatus("err", "erro");
+    document.getElementById("conteudo").innerHTML = `<div class="empty-state">Não foi possível carregar: ${escapeHTML(err.message)}</div>`;
+  }
+})();
+</script>
+</body>
+</html>

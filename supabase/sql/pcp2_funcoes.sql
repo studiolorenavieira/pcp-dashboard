@@ -129,10 +129,10 @@ returns json language sql stable as $$
   select json_build_object(
     'manuais', coalesce((
       select json_agg(x order by x.data desc) from (
-        select (m.data at time zone 'America/Sao_Paulo') data, m.produto, pcp2_limpa_cor(m.cor) cor, m.tamanho,
+        select (m.data at time zone 'America/Sao_Paulo') data, m.tipo_origem tipo, m.produto, pcp2_limpa_cor(m.cor) cor, m.tamanho,
                m.operacao, coalesce(m.arm_destino, m.arm_origem) deposito, m.quantidade, m.observacao
         from pcp2_movimentos m
-        where m.tipo_origem = 'MovimentacaoEstoque' and m.data > now() - make_interval(days => dias)) x), '[]'::json),
+        where m.tipo_origem in ('MovimentacaoEstoque', 'Balanco') and m.data > now() - make_interval(days => dias)) x), '[]'::json),
     'fora_do_fluxo', coalesce((
       select json_agg(x order by x.data desc) from (
         select (m.data at time zone 'America/Sao_Paulo') data, m.produto, pcp2_limpa_cor(m.cor) cor, m.tamanho,

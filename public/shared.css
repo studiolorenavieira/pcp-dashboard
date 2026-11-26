@@ -409,3 +409,58 @@ tbody tr:last-child td { border-bottom: none; }
 }
 
 .search-input { min-width: 240px; }
+
+/* =================== PCP unificado =================== */
+.lista { display: flex; flex-direction: column; gap: 8px; }
+.prod {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 14px 16px; cursor: pointer;
+}
+.prod:hover { border-color: #3a3a40; }
+.prod-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.prod-nome { font-weight: 600; font-size: 14px; }
+.prod-grupo { color: var(--muted); font-size: 12px; }
+.prod-acao { margin-left: auto; font-family: 'DM Mono', monospace; font-size: 15px; font-weight: 600; }
+.prod-acao.good { color: var(--good); } .prod-acao.danger { color: var(--danger); } .prod-acao.warn { color: var(--warn); }
+.prod-metricas { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 8px; font-size: 12.5px; color: var(--muted); }
+.prod-metricas b { color: var(--text); font-weight: 500; font-family: 'DM Mono', monospace; }
+.prod-porque { margin-top: 6px; font-size: 12px; color: var(--muted); }
+.prod-grades { margin-top: 12px; display: none; cursor: default; }
+.prod.aberto .prod-grades { display: block; }
+.prod-grades table { font-size: 12px; }
+.prod-grades td.repor { color: var(--good); font-weight: 700; }
+.abc { font-family: 'DM Mono', monospace; font-size: 10.5px; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--border); color: var(--muted); }
+.abc.A { color: var(--accent); border-color: var(--accent); }
+.seg button .cont { font-family: 'DM Mono', monospace; opacity: .7; margin-left: 4px; }
+
+.modal-fundo { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none; align-items: center; justify-content: center; z-index: 50; padding: 16px; }
+.modal-fundo.aberto { display: flex; }
+.modal { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 22px; width: 100%; max-width: 460px; max-height: 90vh; overflow: auto; }
+.modal h2 { margin: 0 0 14px; font-size: 16px; }
+.campo { display: grid; grid-template-columns: 1fr 90px; gap: 4px 12px; align-items: center; margin-bottom: 14px; }
+.campo label { font-weight: 600; font-size: 13px; }
+.campo small { grid-column: 1 / -1; color: var(--muted); font-size: 11.5px; }
+.campo input { text-align: right; }
+.modal-acoes { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+
+.perf { display: inline-flex; align-items: center; gap: 6px; min-width: 92px; }
+.perf .st-bar-wrap { width: 46px; margin: 0; }
+.secao { margin-bottom: 18px; }
+.aviso { background: var(--warn-dim); border: 1px solid rgba(230,162,60,.35); border-radius: var(--radius); padding: 12px 16px; margin-bottom: 16px; font-size: 13px; }
+
+@media (max-width: 760px) {
+  .app { flex-direction: column; }
+  .sidebar { width: 100%; height: auto; position: static; flex-direction: row; align-items: center; border-right: none; border-bottom: 1px solid var(--border); }
+  .sidebar-brand { padding: 10px 14px; border-bottom: none; }
+  .sidebar-brand .sub { display: none; }
+  .nav { flex-direction: row; padding: 6px; gap: 2px; overflow-x: auto; flex: 1; }
+  .nav a { padding: 8px 10px; white-space: nowrap; }
+  .sidebar-footer { display: none; }
+  .main { padding: 16px 12px 40px; }
+  .page-header h1 { font-size: 18px; }
+  .controls { width: 100%; }
+  .search-input { min-width: 0; flex: 1; }
+  .kpi-row { grid-template-columns: repeat(2, 1fr); }
+  .kpi .value { font-size: 20px; }
+  .prod-acao { margin-left: 0; width: 100%; }
+}

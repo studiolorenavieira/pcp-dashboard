@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Sell-through & Ranking · PCP Dashboard</title>
+<title>O que produzir · PCP Studio Lorena Vieira</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="shared.css" />
@@ -11,427 +11,227 @@
 <body>
 <div class="app">
   <div id="sidebar-root"></div>
-
   <main class="main">
     <div class="page-header">
       <div>
-        <h1>Sell-through & Ranking</h1>
-        <div class="desc">Velocidade de venda por produto — cruzando vendas + estoque em tempo real</div>
+        <h1>O que produzir</h1>
+        <div class="desc">Uma decisão por peça, com a quantidade sugerida por cor e tamanho. Toque na peça para ver as grades.</div>
       </div>
       <div class="controls">
-        <div class="seg" id="period-seg">
-          <button data-days="30">30d</button>
-          <button data-days="60">60d</button>
-          <button data-days="90" class="active">90d</button>
-          <button data-days="180">180d</button>
-          <button data-days="365">365d</button>
-        </div>
-        <div id="custom-range" style="display:flex; gap:6px; align-items:center">
-          <input type="date" id="date-from" title="De" />
-          <span class="muted" style="font-size:12px">até</span>
-          <input type="date" id="date-to" title="Até" />
-          <button id="btn-apply-range" title="Aplicar período personalizado">Aplicar</button>
-          <button id="btn-clear-range" title="Voltar para período padrão" style="display:none">✕</button>
-        </div>
-        <button id="btn-refresh" class="primary">↻ Atualizar</button>
+        <input type="search" id="busca" class="search-input" placeholder="Buscar peça…" />
+        <select id="grupo"><option value="">Todas as categorias</option></select>
+        <button id="btn-csv" title="Baixar a lista de reposição (CSV)">⤓ CSV</button>
+        <button id="btn-config" title="Parâmetros da regra">⚙</button>
       </div>
     </div>
 
-    <div class="kpi-row" id="kpi-row">
-      <div class="kpi"><div class="label">Produtos analisados</div><div class="value" id="kpi-total">—</div></div>
-      <div class="kpi"><div class="label">Sell-through médio</div><div class="value" id="kpi-st">—</div></div>
-      <div class="kpi"><div class="label">Champions (ST ≥ 70%)</div><div class="value good" id="kpi-champions">—</div></div>
-      <div class="kpi"><div class="label" id="kpi-dead-label">Dead stock (sem venda no período)</div><div class="value danger" id="kpi-dead">—</div><div class="sub" id="kpi-dead-sub"></div></div>
-      <div class="kpi"><div class="label">Ticket médio (por peça)</div><div class="value" id="kpi-ticket">—</div></div>
+    <div class="kpi-row">
+      <div class="kpi"><div class="label">Peças a repor</div><div class="value good" id="k-pecas">—</div><div class="sub" id="k-pecas-sub"></div></div>
+      <div class="kpi"><div class="label">Em produção agora</div><div class="value" id="k-prod">—</div><div class="sub">peças em OPs abertas</div></div>
+      <div class="kpi"><div class="label">Para avaliar</div><div class="value warn" id="k-avaliar">—</div><div class="sub">venderam abaixo do esperado</div></div>
+      <div class="kpi"><div class="label">Paradas</div><div class="value danger" id="k-parado">—</div><div class="sub" id="k-parado-sub"></div></div>
     </div>
 
-    <div class="grid-2">
-      <div class="panel">
-        <div class="panel-header">
-          <h2>Ranking de produtos</h2>
-          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-            <input type="text" id="produto-filtro" class="search-input" style="min-width:180px" placeholder="Filtrar por referência ou nome…" />
-            <select id="colecao-filtro" style="min-width:150px">
-              <option value="">Todas as coleções</option>
-            </select>
-            <div class="seg" id="filter-seg">
-              <button data-f="todos" class="active">Todos</button>
-              <button data-f="champions">Champions</button>
-              <button data-f="atencao">Atenção</button>
-              <button data-f="risco">Risco</button>
-            </div>
-          </div>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th data-key="pos">#</th>
-                <th data-key="ref">Referência</th>
-                <th data-key="nome">Produto</th>
-                <th data-key="st" title="Vendido ÷ (Vendido + Estoque), em %. Mostra quanto do que já foi disponibilizado já foi vendido — não indica velocidade de venda.">Sell-through</th>
-                <th data-key="quantidade" class="num" title="Quantidade vendida no período selecionado (inclui consignado ainda não devolvido).">Vendido</th>
-                <th data-key="estoque" class="num" title="Estoque atual na DAPIC — só o armazenador Estoque Loja.">Estoque</th>
-                <th data-key="idade" title="Dias desde a última venda registrada até hoje. Não é a data de produção.">Idade estoque</th>
-                <th data-key="velocidade" title="Dias entre a primeira e a última venda no período, e peças vendidas por dia nesse intervalo. É uma média — não mostra picos de venda.">Ritmo de venda</th>
-                <th data-key="ticket" class="num" title="Valor médio por peça vendida (faturamento ÷ quantidade).">Ticket médio</th>
-              </tr>
-            </thead>
-            <tbody id="ranking-body"><tr><td colspan="9" class="empty-state">Carregando…</td></tr></tbody>
-          </table>
-        </div>
-      </div>
-
-      <div class="panel">
-        <div class="panel-header">
-          <h2>Dead stock</h2>
-          <span class="muted" style="font-size:11.5px" id="dead-stock-sub">sem vendas no período selecionado</span>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th data-key="ref">Ref</th>
-                <th data-key="nome">Produto</th>
-                <th data-key="estoque" class="num" title="Peças em estoque que não venderam nada no período selecionado.">Estoque parado</th>
-                <th data-key="idade" class="num" title="Dias desde a última venda dessa peça até hoje.">Dias parado</th>
-                <th data-key="valorImobilizado" class="num" title="Estoque parado × custo (ou preço, se não tiver custo cadastrado) — capital parado nessas peças.">Valor imob.</th>
-              </tr>
-            </thead>
-            <tbody id="dead-body"><tr><td colspan="5" class="empty-state">Carregando…</td></tr></tbody>
-          </table>
-        </div>
-      </div>
+    <div class="controls" style="margin-bottom:14px">
+      <div class="seg" id="filtro-veredito"></div>
     </div>
 
-    <div class="footer-note">
-      <span id="footer-status">—</span>
-      <span id="last-update-footer"></span>
-    </div>
+    <div id="lista" class="lista"><div class="empty-state">Carregando dados…</div></div>
   </main>
 </div>
 
+<div class="modal-fundo" id="modal-config">
+  <div class="modal">
+    <h2>Parâmetros da regra de reposição</h2>
+    <div class="campo"><label for="c-prazo">Prazo de produção (dias)</label><input type="number" id="c-prazo" min="1" max="365" />
+      <small>Tempo entre decidir produzir e a peça chegar na loja.</small></div>
+    <div class="campo"><label for="c-cob">Cobertura desejada (dias)</label><input type="number" id="c-cob" min="1" max="365" />
+      <small>Quantos dias de venda a produção nova deve cobrir depois que chegar.</small></div>
+    <div class="campo"><label for="c-lote">Lote mínimo (peças)</label><input type="number" id="c-lote" min="1" max="500" />
+      <small>Abaixo disso a peça fica em "Aguardar" — não compensa produzir.</small></div>
+    <div class="campo"><label for="c-perf">Performance mínima aos 30 dias (%)</label><input type="number" id="c-perf" min="1" max="100" />
+      <small>Lançamento que vendeu menos que isso do que foi para a loja vai para "Avaliar".</small></div>
+    <div class="campo"><label for="c-parado">Peça parada (dias sem venda)</label><input type="number" id="c-parado" min="1" max="365" />
+      <small>Com estoque e sem venda há mais que isso → "Liquidar".</small></div>
+    <div class="campo"><label for="c-gap">Intervalo que define relançamento (dias)</label><input type="number" id="c-gap" min="1" max="365" />
+      <small>Uma chegada na loja depois desse tempo sem chegadas conta como novo lançamento.</small></div>
+    <div class="modal-acoes">
+      <button id="c-cancelar">Cancelar</button>
+      <button class="primary" id="c-salvar">Salvar</button>
+    </div>
+  </div>
+</div>
+
 <script src="shared.js"></script>
+<script src="pcp-core.js"></script>
 <script>
 renderSidebar("index.html");
 
-let periodDays = 90;
-let currentFilter = "todos";
-let rankingData = [];
-let deadStockData = [];
-let customRange = null; // { from: "YYYY-MM-DD", to: "YYYY-MM-DD" } quando um período personalizado está ativo
-let searchQuery = ""; // filtro de texto (referência ou nome) no ranking
-let colecaoFiltro = ""; // filtro de coleção selecionado no ranking ("" = todas)
+const ORDEM = ["REPOR", "AVALIAR", "NOVO", "AGUARDAR", "LIQUIDAR"];
+let DADOS = null;
+let PRODUTOS = [];
+let filtro = "REPOR";
 
-const hojeISO = isoDate(new Date());
-document.getElementById("date-from").max = hojeISO;
-document.getElementById("date-to").max = hojeISO;
-
-function fmtDateBR(iso) {
-  const [y, m, d] = iso.split("-");
-  return `${d}/${m}/${y}`;
+function calcular() {
+  PRODUTOS = PCPCore.agruparProdutos(DADOS.grades, DADOS.lancamentos, DADOS.config);
 }
 
-document.getElementById("period-seg").addEventListener("click", (e) => {
-  const btn = e.target.closest("button[data-days]");
-  if (!btn) return;
-  document.querySelectorAll("#period-seg button").forEach((b) => b.classList.remove("active"));
-  btn.classList.add("active");
-  periodDays = Number(btn.dataset.days);
-  customRange = null;
-  document.getElementById("date-from").value = "";
-  document.getElementById("date-to").value = "";
-  document.getElementById("btn-clear-range").style.display = "none";
-  loadAll();
+function acaoTexto(p) {
+  if (p.veredito === "REPOR" || p.veredito === "AVALIAR") return `${p.veredito === "REPOR" ? "Repor" : "Avaliar"} ${fmtInt(p.necessidade)} pç`;
+  if (p.veredito === "LIQUIDAR") return `${fmtInt(p.dispLoja + p.estProducao)} pç paradas`;
+  if (p.veredito === "NOVO") return `${p.idadeLancamento + 1}º dia na loja`;
+  return VEREDITOS[p.veredito].rotulo;
+}
+
+function porque(p) {
+  const partes = [];
+  if (p.veredito === "REPOR" || p.veredito === "AVALIAR") {
+    partes.push(p.diasAteAcabar === null ? "estoque zerado" : `estoque acaba em ~${p.diasAteAcabar} dias`);
+    partes.push(`a produção leva ${DADOS.config.prazo_dias} dias`);
+  }
+  if (p.veredito === "AVALIAR") partes.push(`lançamento vendeu ${fmtPct(p.perf30 ?? p.perfAnterior)} em 30 dias`);
+  if (p.veredito === "LIQUIDAR") partes.push(p.diasParado === null ? "nenhuma venda registrada" : `sem venda há ${p.diasParado} dias`);
+  if (p.veredito === "AGUARDAR" && p.ritmo > 0) partes.push(`estoque + produção cobrem ~${Math.round((p.dispLoja + p.estProducao + p.emProducao) / p.ritmo)} dias`);
+  return partes.length ? partes.join(" · ") : VEREDITOS[p.veredito].explica;
+}
+
+function ordenar(lista) {
+  const chave = {
+    REPOR: (p) => [p.diasAteAcabar ?? -1, -p.necessidade],
+    AVALIAR: (p) => [-p.necessidade, 0],
+    LIQUIDAR: (p) => [-(p.dispLoja + p.estProducao), 0],
+  }[filtro] || ((p) => [-p.ritmo, 0]);
+  return lista.sort((a, b) => { const x = chave(a), y = chave(b); return x[0] - y[0] || x[1] - y[1]; });
+}
+
+function cardHTML(p) {
+  const v = VEREDITOS[p.veredito];
+  const perf = p.perf30 ?? p.perfAnterior;
+  const linhas = p.grades.map((g) => `
+    <tr>
+      <td>${escapeHTML(g.cor)}</td><td>${escapeHTML(g.tamanho)}</td>
+      <td class="num">${fmtInt(g.dispLoja)}</td><td class="num">${fmtInt(g.estProducao)}</td>
+      <td class="num">${g.emProducao ? fmtInt(g.emProducao) : "—"}</td>
+      <td class="num">${fmtInt(g.saidas30)}</td>
+      <td class="num ${g.necessidade ? "repor" : "muted"}">${g.necessidade ? fmtInt(g.necessidade) : "—"}</td>
+    </tr>`).join("");
+  return `
+  <div class="prod" data-id="${p.idProduto}">
+    <div class="prod-top">
+      <span class="badge ${v.classe}">${v.rotulo}</span>
+      <span class="prod-nome">${escapeHTML(p.produto)}</span>
+      <span class="prod-grupo">${escapeHTML(p.grupo)}</span>
+      <span class="abc ${p.abc}" title="Curva ABC pelo faturamento dos últimos 90 dias">${p.abc}</span>
+      <span class="prod-acao ${v.classe}">${acaoTexto(p)}</span>
+    </div>
+    <div class="prod-metricas">
+      <span>vende <b>${fmtDec(p.ritmo)}</b>/dia</span>
+      <span>loja <b>${fmtInt(p.dispLoja)}</b></span>
+      <span>pronto na produção <b>${fmtInt(p.estProducao)}</b></span>
+      <span>em produção <b>${fmtInt(p.emProducao)}</b></span>
+      <span>vendeu 30d <b>${fmtInt(p.saidas30)}</b></span>
+      ${p.lancAtual ? `<span>chegou <b>${fmtData(p.lancAtual.inicio)}</b></span>` : ""}
+      ${perf !== null ? `<span>performance 30d <b class="badge ${classePerf(perf)}">${fmtPct(perf)}</b></span>` : ""}
+    </div>
+    <div class="prod-porque">${escapeHTML(porque(p))}</div>
+    <div class="prod-grades">
+      <div class="table-wrap" style="max-height:none">
+        <table>
+          <thead><tr><th>Cor</th><th>Tam.</th><th class="num">Loja</th><th class="num">Pronto prod.</th><th class="num">Em produção</th><th class="num">Vendeu 30d</th><th class="num">Repor</th></tr></thead>
+          <tbody>${linhas}</tbody>
+        </table>
+      </div>
+    </div>
+  </div>`;
+}
+
+function filtrados() {
+  const busca = normaliza(document.getElementById("busca").value);
+  const grupo = document.getElementById("grupo").value;
+  return PRODUTOS.filter((p) =>
+    p.veredito !== "FORA" &&
+    (!grupo || p.grupo === grupo) &&
+    (!busca || normaliza(p.produto).includes(busca)));
+}
+
+function render() {
+  const base = filtrados();
+  const cont = Object.fromEntries(ORDEM.map((v) => [v, base.filter((p) => p.veredito === v).length]));
+  document.getElementById("filtro-veredito").innerHTML =
+    ORDEM.map((v) => `<button data-v="${v}" class="${filtro === v ? "active" : ""}">${VEREDITOS[v].rotulo}<span class="cont">${cont[v]}</span></button>`).join("") +
+    `<button data-v="" class="${filtro === "" ? "active" : ""}">Todas<span class="cont">${base.length}</span></button>`;
+
+  const repor = base.filter((p) => p.veredito === "REPOR");
+  const parados = base.filter((p) => p.veredito === "LIQUIDAR");
+  document.getElementById("k-pecas").textContent = fmtInt(repor.reduce((s, p) => s + p.necessidade, 0));
+  document.getElementById("k-pecas-sub").textContent = `${repor.length} modelos`;
+  document.getElementById("k-prod").textContent = fmtInt(base.reduce((s, p) => s + p.emProducao, 0));
+  document.getElementById("k-avaliar").textContent = fmtInt(cont.AVALIAR);
+  document.getElementById("k-parado").textContent = fmtInt(parados.reduce((s, p) => s + p.dispLoja + p.estProducao, 0));
+  document.getElementById("k-parado-sub").textContent = `peças em ${parados.length} modelos`;
+
+  const lista = ordenar(base.filter((p) => !filtro || p.veredito === filtro));
+  document.getElementById("lista").innerHTML = lista.length
+    ? lista.map(cardHTML).join("")
+    : `<div class="empty-state">Nenhuma peça neste filtro.</div>`;
+}
+
+function preencherGrupos() {
+  const grupos = [...new Set(PRODUTOS.filter((p) => p.veredito !== "FORA").map((p) => p.grupo))].sort();
+  document.getElementById("grupo").innerHTML = `<option value="">Todas as categorias</option>` +
+    grupos.map((g) => `<option>${escapeHTML(g)}</option>`).join("");
+}
+
+/* ----------------------------- eventos ----------------------------- */
+
+document.getElementById("filtro-veredito").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  filtro = b.dataset.v; render();
+});
+document.getElementById("lista").addEventListener("click", (e) => {
+  if (e.target.closest(".prod-grades")) return;
+  const c = e.target.closest(".prod"); if (c) c.classList.toggle("aberto");
+});
+document.getElementById("busca").addEventListener("input", debounce(render, 200));
+document.getElementById("grupo").addEventListener("change", render);
+document.getElementById("btn-csv").addEventListener("click", () => {
+  const linhas = [];
+  for (const p of ordenar(filtrados().filter((p) => p.veredito === "REPOR")))
+    for (const g of p.grades) if (g.necessidade) linhas.push([p.produto, p.grupo, g.cor, g.tamanho, g.necessidade, fmtDec(p.ritmo), p.diasAteAcabar ?? ""]);
+  exportCSV(`repor-${new Date().toISOString().slice(0, 10)}.csv`, ["Peça", "Categoria", "Cor", "Tamanho", "Repor (pç)", "Vende por dia", "Acaba em (dias)"], linhas);
 });
 
-document.getElementById("btn-apply-range").addEventListener("click", () => {
-  const from = document.getElementById("date-from").value;
-  const to = document.getElementById("date-to").value;
-  if (!from || !to) {
-    alert("Preencha as duas datas (De e Até) para aplicar um período personalizado.");
-    return;
-  }
-  if (from > to) {
-    alert("A data 'De' precisa ser anterior ou igual à data 'Até'.");
-    return;
-  }
-  customRange = { from, to };
-  document.querySelectorAll("#period-seg button").forEach((b) => b.classList.remove("active"));
-  document.getElementById("btn-clear-range").style.display = "";
-  loadAll();
+const CAMPOS = { "c-prazo": "prazo_dias", "c-cob": "cobertura_dias", "c-lote": "lote_minimo", "c-perf": "perf_minima", "c-parado": "parado_dias", "c-gap": "gap_lancamento_dias" };
+const modal = document.getElementById("modal-config");
+document.getElementById("btn-config").addEventListener("click", () => {
+  for (const [id, k] of Object.entries(CAMPOS)) document.getElementById(id).value = DADOS?.config[k] ?? "";
+  modal.classList.add("aberto");
 });
-
-document.getElementById("btn-clear-range").addEventListener("click", () => {
-  customRange = null;
-  document.getElementById("date-from").value = "";
-  document.getElementById("date-to").value = "";
-  document.getElementById("btn-clear-range").style.display = "none";
-  periodDays = 90;
-  document.querySelectorAll("#period-seg button").forEach((b) => b.classList.remove("active"));
-  document.querySelector('#period-seg button[data-days="90"]').classList.add("active");
-  loadAll();
-});
-
-document.getElementById("filter-seg").addEventListener("click", (e) => {
-  const btn = e.target.closest("button[data-f]");
-  if (!btn) return;
-  document.querySelectorAll("#filter-seg button").forEach((b) => b.classList.remove("active"));
-  btn.classList.add("active");
-  currentFilter = btn.dataset.f;
-  renderRanking(rankingData);
-});
-
-document.getElementById("produto-filtro").addEventListener("input", debounce((e) => {
-  searchQuery = e.target.value.trim().toLowerCase();
-  renderRanking(rankingData);
-}, 200));
-
-document.getElementById("colecao-filtro").addEventListener("change", (e) => {
-  colecaoFiltro = e.target.value;
-  renderRanking(rankingData);
-});
-
-document.getElementById("btn-refresh").addEventListener("click", loadAll);
-
-function stBar(pct) {
-  const cls = stClass(pct);
-  const color = cls === "good" ? "var(--good)" : cls === "warn" ? "var(--warn)" : "var(--danger)";
-  return `<span class="st-bar-wrap"><span class="st-bar-fill" style="width:${Math.min(100, pct)}%; background:${color}"></span></span><span class="mono badge ${cls}">${fmtPct(pct)}</span>`;
-}
-
-function ageBadge(days) {
-  if (days === null) return `<span class="badge neutral">—</span>`;
-  const texto = days >= periodDays ? `sem venda ≥${days}d` : `${days}d`;
-  return `<span class="badge ${ageClass(days)}">${texto}</span>`;
-}
-
-function velocidadeTexto(janela, velocidade) {
-  if (janela === null || velocidade === null) return `<span class="muted">—</span>`;
-  const diasTexto = janela === 0 ? "mesmo dia" : `${janela}d`;
-  const vel = velocidade.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
-  return `${diasTexto} · ${vel}/dia`;
-}
-
-function renderRanking(data) {
-  let filtered = data;
-  if (currentFilter === "champions") filtered = data.filter((d) => d.st >= 70);
-  else if (currentFilter === "atencao") filtered = data.filter((d) => d.st >= 40 && d.st < 70);
-  else if (currentFilter === "risco") filtered = data.filter((d) => d.st < 40);
-
-  if (searchQuery) {
-    filtered = filtered.filter((d) => d.ref.toLowerCase().includes(searchQuery) || d.nome.toLowerCase().includes(searchQuery));
-  }
-  if (colecaoFiltro) {
-    filtered = filtered.filter((d) => d.colecoes && d.colecoes.includes(colecaoFiltro));
-  }
-
-  const body = document.getElementById("ranking-body");
-  if (!filtered.length) {
-    body.innerHTML = `<tr><td colspan="9" class="empty-state">Nenhum produto nesse filtro.</td></tr>`;
-    return;
-  }
-  body.innerHTML = filtered
-    .map(
-      (d, i) => `
-      <tr>
-        <td class="mono muted">${i + 1}</td>
-        <td class="mono">${escapeHTML(d.ref)}</td>
-        <td>${escapeHTML(d.nome)}</td>
-        <td>${stBar(d.st)}</td>
-        <td class="num mono">${fmtInt(d.quantidade)}</td>
-        <td class="num mono">${fmtInt(d.estoque)}</td>
-        <td>${ageBadge(d.idade)}</td>
-        <td class="mono">${velocidadeTexto(d.janela, d.velocidade)}</td>
-        <td class="num mono">${fmtBRLCents(d.ticket)}</td>
-      </tr>`
-    )
-    .join("");
-}
-
-function renderDeadStock(data) {
-  const body = document.getElementById("dead-body");
-  if (!data.length) {
-    body.innerHTML = `<tr><td colspan="5" class="empty-state">Nenhum produto parado no critério atual.</td></tr>`;
-    return;
-  }
-  body.innerHTML = data
-    .map(
-      (d) => `
-      <tr>
-        <td class="mono">${escapeHTML(d.ref)}</td>
-        <td>${escapeHTML(d.nome)}</td>
-        <td class="num mono">${fmtInt(d.estoque)}</td>
-        <td class="num mono">${d.idade}d</td>
-        <td class="num mono">${fmtBRL(d.valorImobilizado)}</td>
-      </tr>`
-    )
-    .join("");
-}
-
-async function loadAll() {
-  setConnStatus("loading", "atualizando…");
-  document.getElementById("footer-status").textContent = "Buscando dados…";
-
+document.getElementById("c-cancelar").addEventListener("click", () => modal.classList.remove("aberto"));
+modal.addEventListener("click", (e) => { if (e.target === modal) modal.classList.remove("aberto"); });
+document.getElementById("c-salvar").addEventListener("click", async (e) => {
+  const valores = {};
+  for (const [id, k] of Object.entries(CAMPOS)) valores[k] = Number(document.getElementById(id).value);
+  e.target.disabled = true;
   try {
-    const periodo = customRange
-      ? { DataInicial: customRange.from, DataFinal: customRange.to }
-      : dateRangeParams(periodDays);
-    // Quando um período personalizado está ativo, recalcula periodDays como o
-    // nº de dias equivalente da janela De→Até, pra manter coerentes os rótulos
-    // de "idade do estoque" e o texto do dead stock, que usam essa variável.
-    if (customRange) {
-      const ms = new Date(customRange.to + "T00:00:00") - new Date(customRange.from + "T00:00:00");
-      periodDays = Math.max(1, Math.round(ms / (1000 * 60 * 60 * 24)) + 1);
-    }
-    const [vendaspdv, pedidosvendas, produtos] = await Promise.all([
-      apiGet("v1/vendaspdv", periodo),
-      apiGet("v1/pedidosvendas", periodo),
-      apiGet("v1/produtos", {}),
-    ]);
+    const gapMudou = valores.gap_lancamento_dias !== DADOS.config.gap_lancamento_dias;
+    DADOS.config = await salvarConfig(valores);
+    if (gapMudou) DADOS = await pcp2("dados");
+    calcular(); render(); modal.classList.remove("aberto");
+  } catch (err) { alert("Não foi possível salvar: " + err.message); }
+  e.target.disabled = false;
+});
 
-    // Coleção por produto (pro filtro de coleção) — vem de
-    // v1/ordensproducao/produtos, mesma fonte que a tela de Produção usa.
-    // Cobre qualquer peça já produzida (não só quem vendeu no período), por
-    // isso a mesma janela larga de 25 meses usada no saldo de consignado
-    // abaixo. Tolerante a falha: se cair, o filtro de coleção só fica vazio.
-    let colecaoPorProduto = new Map();
-    try {
-      const fimColecao = new Date();
-      const inicioColecao = new Date();
-      inicioColecao.setMonth(inicioColecao.getMonth() - 25);
-      const ordensProdutos = await apiGet("v1/ordensproducao/produtos", { DataInicial: isoDate(inicioColecao), DataFinal: isoDate(fimColecao) });
-      colecaoPorProduto = buildColecaoPorProduto(ordensProdutos);
-      const colecaoSelect = document.getElementById("colecao-filtro");
-      const colecoesOrdenadas = [...new Set([...colecaoPorProduto.values()].flatMap((s) => [...s]))].sort((a, b) => a.localeCompare(b, "pt-BR"));
-      const valorAtual = colecaoSelect.value;
-      colecaoSelect.innerHTML = `<option value="">Todas as coleções</option>` + colecoesOrdenadas.map((c) => `<option value="${escapeHTML(c)}">${escapeHTML(c)}</option>`).join("");
-      if (colecoesOrdenadas.includes(valorAtual)) colecaoSelect.value = valorAtual;
-      else colecaoFiltro = "";
-    } catch (e) {
-      console.warn("Não foi possível carregar coleção por produto:", e);
-    }
-
-    const produtosComGrades = await fetchEstoqueCompleto((carregados, total) => {
-      const pct = total ? Math.round((carregados / total) * 100) : 0;
-      const msg = `Buscando estoque… ${carregados}/${total} produtos (${pct}%) — pode levar alguns minutos na primeira consulta do dia (a DAPIC limita a 60 requisições/min)`;
-      document.getElementById("footer-status").textContent = msg;
-      document.getElementById("ranking-body").innerHTML = `<tr><td colspan="9" class="empty-state">${escapeHTML(msg)}</td></tr>`;
-      document.getElementById("dead-body").innerHTML = `<tr><td colspan="5" class="empty-state">${escapeHTML(msg)}</td></tr>`;
-    });
-    const estoquePorProduto = estoqueLoteParaMapa(produtosComGrades);
-
-    const linhasVenda = [...flattenVendas(vendaspdv), ...flattenVendas(pedidosvendas)];
-    const vendasPorProduto = aggregateVendasPorProduto(linhasVenda);
-    const catalogo = buildProdutoCatalog(produtos);
-
-    // Consignado ainda não retornado conta como "vendido" (decisão do
-    // Marcelo, 23/09/2026) — é um saldo atual (não do período selecionado),
-    // por isso busca uma janela larga fixa de 25 meses, igual ao histórico
-    // usado em produtos.html.
-    try {
-      const fimConsig = new Date();
-      const inicioConsig = new Date();
-      inicioConsig.setMonth(inicioConsig.getMonth() - 25);
-      const consignados = await fetchConsignadosCompleto({ DataInicial: isoDate(inicioConsig), DataFinal: isoDate(fimConsig) });
-      const pendentePorProduto = aggregateConsignadoPendentePorProduto(consignados);
-      mesclarConsignadoPendente(vendasPorProduto, pendentePorProduto);
-    } catch (e) {
-      console.warn("Não foi possível carregar consignados pendentes:", e);
-    }
-
-    const refs = new Set([...vendasPorProduto.keys(), ...estoquePorProduto.keys()]);
-    const linhas = [];
-    let totalVendido = 0, totalFaturado = 0;
-
-    for (const ref of refs) {
-      const venda = vendasPorProduto.get(ref) || { quantidade: 0, valorTotal: 0, nome: null, ultimaVenda: null };
-      const estoque = estoquePorProduto.get(ref) || { quantidade: 0 };
-      // Sem venda no período E sem estoque = nenhum sinal (frequentemente
-      // registros órfãos/de teste na DAPIC) — não ajuda em nada no ranking.
-      if (venda.quantidade === 0 && estoque.quantidade === 0) continue;
-      const cat = catalogo.get(ref);
-      const nome = venda.nome || estoque.nome || cat?.nome || "Produto sem nome";
-      const st = venda.quantidade + estoque.quantidade > 0
-        ? (venda.quantidade / (venda.quantidade + estoque.quantidade)) * 100
-        : 0;
-      // "Idade" = dias desde a última venda dentro do período carregado. Se não
-      // vendeu nada no período, tratamos como "sem venda há pelo menos periodDays".
-      const idade = venda.ultimaVenda ? daysAgo(venda.ultimaVenda) : (estoque.quantidade > 0 ? periodDays : null);
-      // Janela de venda = dias entre a primeira e a última venda dentro do
-      // período carregado (não é desde que a peça "nasceu" — só o que dá pra
-      // ver na janela selecionada). Velocidade = vendido ÷ janela, peças/dia.
-      let janela = null;
-      if (venda.primeiraVenda && venda.ultimaVenda) {
-        janela = Math.max(0, Math.round((venda.ultimaVenda - venda.primeiraVenda) / (1000 * 60 * 60 * 24)));
-      }
-      const velocidade = venda.quantidade > 0 && janela !== null ? venda.quantidade / Math.max(janela, 1) : null;
-      const ticket = venda.quantidade > 0 ? venda.valorTotal / venda.quantidade : 0;
-
-      totalVendido += venda.quantidade;
-      totalFaturado += venda.valorTotal;
-
-      // Valor imobilizado = custo unitário (o que cada peça custou pra
-      // fabricar) × estoque parado. Prioriza o custo/preço vindo do próprio
-      // estoque (v1/produtos/{id} -> GradesProdutos, é onde a DAPIC de fato
-      // guarda isso — a listagem v1/produtos não traz preço/custo nenhum,
-      // então cat?.custo/cat?.preco abaixo ficam só como reserva). Sem custo
-      // nem preço cadastrado, cai pro ticket médio de venda do produto.
-      const valorUnitario = estoque.custo || estoque.preco || cat?.custo || cat?.preco || ticket || 0;
-
-      linhas.push({
-        ref, nome, st, quantidade: venda.quantidade, estoque: estoque.quantidade,
-        idade, janela, velocidade, ticket, valorImobilizado: estoque.quantidade * valorUnitario,
-        colecoes: [...(colecaoPorProduto.get(ref) || [])],
-      });
-    }
-
-    linhas.sort((a, b) => b.st - a.st);
-    rankingData = linhas;
-    renderRanking(rankingData);
-
-    // Dead stock: tem estoque e não vendeu nada no período selecionado.
-    const dead = linhas
-      .filter((d) => d.estoque > 0 && d.quantidade === 0)
-      .sort((a, b) => b.estoque - a.estoque);
-    deadStockData = dead;
-    renderDeadStock(dead);
-    document.getElementById("dead-stock-sub").textContent = customRange
-      ? `sem vendas entre ${fmtDateBR(customRange.from)} e ${fmtDateBR(customRange.to)}`
-      : `sem vendas nos últimos ${periodDays} dias`;
-
-    const champions = linhas.filter((d) => d.st >= 70);
-    const stMedio = linhas.length ? linhas.reduce((s, d) => s + d.st, 0) / linhas.length : 0;
-    const ticketMedio = totalVendido > 0 ? totalFaturado / totalVendido : 0;
-
-    document.getElementById("kpi-total").textContent = fmtInt(linhas.length);
-    const stEl = document.getElementById("kpi-st");
-    stEl.textContent = fmtPct(stMedio);
-    stEl.className = "value " + stClass(stMedio);
-    document.getElementById("kpi-champions").textContent = fmtInt(champions.length);
-    document.getElementById("kpi-dead").textContent = fmtInt(dead.length) + " SKUs";
-    document.getElementById("kpi-dead-sub").textContent =
-      fmtInt(dead.reduce((s, d) => s + d.quantidade, 0)) + " peças";
-    document.getElementById("kpi-ticket").textContent = fmtBRLCents(ticketMedio);
-
-    setConnStatus("ok", "conectado");
-    document.getElementById("footer-status").textContent =
-      `${linhas.length} produtos · ${fmtInt(vendaspdv.length + pedidosvendas.length)} vendas no período · ${produtosComGrades.length} SKUs c/ estoque`;
-    setLastUpdate();
-    document.getElementById("last-update-footer").textContent = document.getElementById("last-update").textContent;
+(async function () {
+  try {
+    DADOS = await pcp2("dados");
+    calcular(); preencherGrupos(); render();
+    setConnStatus("ok", "dados carregados"); setAtualizacao(DADOS);
   } catch (err) {
-    console.error(err);
-    setConnStatus("err", "erro na conexão");
-    document.getElementById("footer-status").textContent = "Erro: " + err.message;
-    document.getElementById("ranking-body").innerHTML = `<tr><td colspan="9" class="empty-state">${escapeHTML(err.message)}</td></tr>`;
-    document.getElementById("dead-body").innerHTML = `<tr><td colspan="5" class="empty-state">${escapeHTML(err.message)}</td></tr>`;
+    setConnStatus("err", "erro");
+    document.getElementById("lista").innerHTML = `<div class="empty-state">Não foi possível carregar: ${escapeHTML(err.message)}</div>`;
   }
-}
-
-makeSortable(document.querySelector("#ranking-body").closest("table").querySelector("thead"), () => rankingData, (sorted) => { rankingData = sorted; renderRanking(sorted); });
-makeSortable(document.querySelector("#dead-body").closest("table").querySelector("thead"), () => deadStockData, (sorted) => { deadStockData = sorted; renderDeadStock(sorted); });
-
-loadAll();
+})();
 </script>
 </body>
 </html>

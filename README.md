@@ -1,55 +1,45 @@
-# PCP Dashboard — Studio Lorena Vieira
+# PCP — Studio Lorena Vieira
 
-Cruza produção + vendas + estoque em tempo real (via API DAPIC) para decisões de
-PCP (Planejamento e Controle da Produção) baseadas em dados.
+Sistema de Planejamento e Controle da Produção, 100% automático a partir do DAPIC.
+Feito para a estilista decidir **o que produzir, quanto e em que cor/tamanho**.
 
-## Arquitetura
-
-- **Backend**: uma Supabase Edge Function (`supabase/functions/pcp-dapic/index.ts`,
-  projeto `lrtphrdqyeoblbwwnujv`) que autentica na DAPIC server-side, renova o token
-  automaticamente (cacheado em `pcp_dapic_token`), busca todas as páginas de um
-  endpoint e devolve `{ dados, total }`. O token da DAPIC nunca é exposto ao browser.
-  O saldo de estoque (sem endpoint de listagem na DAPIC) é buscado em lotes por
-  produto e cacheado em `pcp_estoque_cache` (TTL de 1h), respeitando o rate limit de
-  60 req/min da DAPIC.
-- **Frontend**: HTML/CSS/JS puro, sem frameworks e sem build — publicado no GitHub
-  Pages (deploy automático via GitHub Actions a cada push na `main`). Tudo vem da
-  DAPIC em tempo real, via a Edge Function acima.
+Endereço: https://studiolorenavieira.github.io/pcp-dashboard/
 
 ## Telas
 
-| Arquivo | Conteúdo |
+| Arquivo | Para quê |
 |---|---|
-| `public/index.html` | Sell-through & ranking de produtos, dead stock |
-| `public/producao.html` | Ordens de produção em tempo real, linha do tempo por mês |
-| `public/pcp.html` | Sugestão de produção (reposição calculada + cápsula manual) |
-| `public/produtos.html` | Curva ABC dinâmica + histórico de sazonalidade por produto |
+| `public/index.html` | **O que produzir** — um veredito por peça (Repor / Avaliar / Novo / Aguardar / Liquidar) com a quantidade por grade |
+| `public/lancamentos.html` | **Lançamentos** — cada chegada na loja e quanto vendeu em 7/15/30/60 dias |
+| `public/alertas.html` | **Alertas** — estoque parado, ajustes manuais/balanços, saídas fora do fluxo, saldo negativo |
+| `public/antigo/` | Telas antigas (Sell-through, Produção, Sugestão PCP, Curva ABC, Ciclos) — mantidas só para consulta durante a transição |
 
-## Variáveis de ambiente / segredos (Supabase)
+Desenho e decisões: `docs/superpowers/specs/2026-11-26-pcp-unificado-design.md`.
 
-Configurados em *Project settings → Edge Functions → Secrets* do projeto
-`lrtphrdqyeoblbwwnujv`:
+## Como os números são calculados
 
-- `DAPIC_IDENTIFICADOR`
-- `DAPIC_TOKEN`
+- **Chegada na loja (lançamento)**: transferência do depósito Estoque Produção (5) para o Estoque Loja (1).
+  Uma chegada depois de N dias sem chegadas da mesma peça (padrão 30) é um relançamento.
+  Não usamos o campo "Coleção" do DAPIC porque ele é sobrescrito quando a peça é relançada.
+- **Vendido (saída para cliente)**: movimentações do Estoque Loja de PDV, faturamento e consignado.
+  Saída soma, entrada (devolução / retorno de consignado) desconta. Consignado em aberto conta como vendido.
+- **Ritmo**: vendido nos últimos 30 dias ÷ dias (ou ÷ dias desde a chegada, se a peça chegou há menos de 30).
+- **Repor (por grade)**: ritmo × participação da grade × (prazo + cobertura) − (loja + pronto na produção + em produção).
+- **Performance do lançamento**: vendido ÷ (enviado à loja − enviado ao bazar).
+- Parâmetros (prazo 60, cobertura 30, lote mínimo 6, performance mínima 40%, parado 45 dias, relançamento 30 dias)
+  ficam na engrenagem da tela "O que produzir".
 
-A chave pública do Supabase (`sb_publishable_...`) usada pelo frontend para chamar a
-Edge Function fica em `public/shared.js` — ela não dá acesso a nada sensível, é só a
-chave de gateway do Supabase (equivalente à `anon key`).
+## Arquitetura
 
-## Nota sobre os nomes de campo da API DAPIC
+- **Edge Function `pcp2`** (Supabase, projeto `lrtphrdqyeoblbwwnujv`, código em `supabase/functions/pcp2/index.ts`):
+  - `?acao=sync-mov` — movimentações de estoque (janelas de 31 dias, incremental)
+  - `?acao=sync-estoque&arm=1|5|4` — saldo por grade (Loja, Produção, Bazar)
+  - `?acao=sync-ops` — ordens de produção dos últimos 180 dias
+  - `?acao=dados` / `?acao=alertas` — leitura para as telas; `POST ?acao=config` salva parâmetros
+- **Tabelas**: `pcp2_movimentos`, `pcp2_estoque`, `pcp2_ops`, `pcp2_config`.
+- **Funções SQL** (`supabase/sql/pcp2_funcoes.sql`): `pcp2_grades()`, `pcp2_lancamentos(gap)`, `pcp2_alertas(dias)`.
+- **Agendamentos (pg_cron)**: movimentações e OPs de madrugada; estoque de hora em hora no horário comercial.
+- **Regra de reposição** em `public/pcp-core.js` (pura), testada com `npm test`.
+- **Frontend**: HTML/CSS/JS puro no GitHub Pages; publica sozinho a cada push na `main`.
 
-A DAPIC não documenta publicamente os nomes exatos de cada campo. `public/shared.js`
-usa uma camada de normalização (`FIELD_ALIASES` + `getField`) que tenta várias
-variações plausíveis de nome. Se algum painel aparecer vazio, abra o Console do
-navegador: cada chamada loga uma amostra do primeiro registro cru retornado pela
-API — isso mostra o nome real do campo, que pode então ser adicionado em
-`FIELD_ALIASES` (um único lugar, no topo de `shared.js`).
-
-## Histórico
-
-O projeto rodou inicialmente em Netlify Functions + Netlify Hosting. Foi migrado
-para Supabase Edge Functions + GitHub Pages para não depender do modelo de créditos
-do Netlify (que se esgotava com deploys frequentes durante o desenvolvimento). Os
-arquivos antigos (`netlify/`, `netlify.toml`) ficaram no repositório por enquanto,
-mas não são mais usados no deploy atual.
+Segredos da DAPIC (`DAPIC_IDENTIFICADOR`, `DAPIC_TOKEN`) ficam nos secrets das Edge Functions do Supabase.

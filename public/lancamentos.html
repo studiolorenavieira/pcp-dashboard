@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Lançamentos · PCP Studio Lorena Vieira</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="shared.css" />
+</head>
+<body>
+<div class="app">
+  <div id="sidebar-root"></div>
+  <main class="main">
+    <div class="page-header">
+      <div>
+        <h1>Lançamentos</h1>
+        <div class="desc">Cada vez que a peça chega na loja vindo da produção é um lançamento. Mostra quanto do que foi enviado já vendeu em 7, 15, 30 e 60 dias.</div>
+      </div>
+      <div class="controls">
+        <input type="search" id="busca" class="search-input" placeholder="Buscar peça…" />
+        <select id="grupo"><option value="">Todas as categorias</option></select>
+        <div class="seg" id="periodo">
+          <button data-d="30">Últimos 30d</button>
+          <button data-d="90" class="active">90d</button>
+          <button data-d="180">180d</button>
+          <button data-d="0">Todos</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="kpi-row">
+      <div class="kpi"><div class="label">Lançamentos no período</div><div class="value" id="k-n">—</div></div>
+      <div class="kpi"><div class="label">Peças enviadas à loja</div><div class="value" id="k-env">—</div></div>
+      <div class="kpi"><div class="label">Performance média aos 30 dias</div><div class="value" id="k-perf">—</div><div class="sub">só lançamentos com 30+ dias</div></div>
+      <div class="kpi"><div class="label">Relançamentos</div><div class="value" id="k-rel">—</div><div class="sub">peças que voltaram para a loja</div></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">
+        <h2>Desempenho por lançamento</h2>
+        <span class="muted" style="font-size:12px">Performance = vendido ÷ (enviado à loja − bazar). Consignado em aberto conta como vendido.</span>
+      </div>
+      <div class="table-wrap" style="max-height:none">
+        <table>
+          <thead><tr>
+            <th data-k="produto">Peça</th>
+            <th data-k="inicio">Chegou</th>
+            <th data-k="n" title="1º = primeiro lançamento registrado desde mai/2025; 2º em diante = relançamento">Nº</th>
+            <th data-k="enviado" class="num">Enviado</th>
+            <th data-k="p7">7 dias</th>
+            <th data-k="p15">15 dias</th>
+            <th data-k="p30">30 dias</th>
+            <th data-k="p60">60 dias</th>
+            <th data-k="delta" title="Performance aos 30 dias comparada com o lançamento anterior da mesma peça">vs anterior</th>
+          </tr></thead>
+          <tbody id="tbody"><tr><td colspan="9" class="empty-state">Carregando…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="footer-note"><span>* lançamento ainda não completou esse prazo — valor parcial.</span></div>
+  </main>
+</div>
+
+<script src="shared.js"></script>
+<script>
+renderSidebar("lancamentos.html");
+
+let LINHAS = [];
+let dias = 90;
+let ordem = { k: "inicio", dir: -1 };
+
+function pct(saidas, l, janela) {
+  const base = l.enviado - l.bazar;
+  if (base <= 0) return null;
+  return { valor: (saidas / base) * 100, emCurso: l.dias < janela };
+}
+
+function celula(p) {
+  if (!p) return `<td class="muted">—</td>`;
+  const cls = p.valor > 100 ? "warn" : classePerf(p.valor);
+  const titulo = p.valor > 100 ? "Vendeu mais do que foi enviado neste lançamento — inclui sobra do lançamento anterior." : "";
+  return `<td title="${titulo}"><span class="perf"><span class="st-bar-wrap"><span class="st-bar-fill" style="width:${Math.min(100, p.valor)}%;background:var(--${cls === "neutral" ? "muted" : cls})"></span></span>
+    <span class="mono">${fmtPct(p.valor)}${p.emCurso ? "*" : ""}</span></span></td>`;
+}
+
+function montar(dados) {
+  const grupoDe = new Map(dados.grades.map((g) => [g.id_produto, g.grupo]));
+  const porProduto = new Map();
+  for (const l of dados.lancamentos) {
+    if (!porProduto.has(l.id_produto)) porProduto.set(l.id_produto, []);
+    porProduto.get(l.id_produto).push(l);
+  }
+  LINHAS = dados.lancamentos.map((l) => {
+    const ant = (porProduto.get(l.id_produto) || []).find((x) => x.n === l.n - 1);
+    const p30 = pct(l.saidas_30, l, 30);
+    const a30 = ant ? pct(ant.saidas_30, ant, 30) : null;
+    return {
+      ...l, grupo: grupoDe.get(l.id_produto) || "—",
+      p7: pct(l.saidas_7, l, 7), p15: pct(l.saidas_15, l, 15), p30, p60: pct(l.saidas_60, l, 60),
+      delta: p30 && a30 && !p30.emCurso ? p30.valor - a30.valor : null,
+    };
+  });
+  const grupos = [...new Set(LINHAS.map((l) => l.grupo))].sort();
+  document.getElementById("grupo").innerHTML = `<option value="">Todas as categorias</option>` + grupos.map((g) => `<option>${escapeHTML(g)}</option>`).join("");
+}
+
+function render() {
+  const busca = normaliza(document.getElementById("busca").value);
+  const grupo = document.getElementById("grupo").value;
+  const corte = dias ? new Date(Date.now() - dias * 86400000).toISOString().slice(0, 10) : "";
+  const vis = LINHAS.filter((l) => (!corte || l.inicio >= corte) && (!grupo || l.grupo === grupo) && (!busca || normaliza(l.produto).includes(busca)));
+
+  const val = (l, k) => (l[k] && typeof l[k] === "object" ? l[k].valor : l[k]);
+  vis.sort((a, b) => {
+    const x = val(a, ordem.k), y = val(b, ordem.k);
+    if (x === null || x === undefined) return 1;
+    if (y === null || y === undefined) return -1;
+    return (typeof x === "string" ? x.localeCompare(y) : x - y) * ordem.dir;
+  });
+
+  const com30 = vis.filter((l) => l.p30 && !l.p30.emCurso);
+  document.getElementById("k-n").textContent = fmtInt(vis.length);
+  document.getElementById("k-env").textContent = fmtInt(vis.reduce((s, l) => s + Number(l.enviado), 0));
+  const media = com30.length ? com30.reduce((s, l) => s + Math.min(100, l.p30.valor), 0) / com30.length : null;
+  document.getElementById("k-perf").textContent = fmtPct(media);
+  document.getElementById("k-rel").textContent = fmtInt(vis.filter((l) => l.n > 1).length);
+
+  document.getElementById("tbody").innerHTML = vis.length ? vis.map((l) => `
+    <tr>
+      <td><b>${escapeHTML(l.produto)}</b> <span class="muted">${escapeHTML(l.grupo)}</span></td>
+      <td>${fmtData(l.inicio)}</td>
+      <td>${l.n > 1 ? `<span class="badge neutral">${l.n}º</span>` : "1º"}</td>
+      <td class="num">${fmtInt(l.enviado)}${Number(l.bazar) ? ` <span class="muted" title="foi para o bazar">(−${fmtInt(l.bazar)})</span>` : ""}</td>
+      ${celula(l.p7)}${celula(l.p15)}${celula(l.p30)}${celula(l.p60)}
+      <td class="num ${l.delta === null ? "muted" : l.delta >= 0 ? "" : ""}" style="color:${l.delta === null ? "" : l.delta >= 0 ? "var(--good)" : "var(--danger)"}">${l.delta === null ? "—" : (l.delta >= 0 ? "+" : "") + Math.round(l.delta) + " pts"}</td>
+    </tr>`).join("") : `<tr><td colspan="9" class="empty-state">Nenhum lançamento neste filtro.</td></tr>`;
+}
+
+document.getElementById("periodo").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  dias = Number(b.dataset.d);
+  document.querySelectorAll("#periodo button").forEach((x) => x.classList.toggle("active", x === b));
+  render();
+});
+document.querySelector("thead").addEventListener("click", (e) => {
+  const th = e.target.closest("th[data-k]"); if (!th) return;
+  ordem = { k: th.dataset.k, dir: ordem.k === th.dataset.k ? -ordem.dir : -1 };
+  document.querySelectorAll("thead th").forEach((x) => x.classList.toggle("sorted", x === th));
+  render();
+});
+document.getElementById("busca").addEventListener("input", debounce(render, 200));
+document.getElementById("grupo").addEventListener("change", render);
+
+(async function () {
+  try {
+    const dados = await pcp2("dados");
+    montar(dados); render();
+    setConnStatus("ok", "dados carregados"); setAtualizacao(dados);
+  } catch (err) {
+    setConnStatus("err", "erro");
+    document.getElementById("tbody").innerHTML = `<tr><td colspan="9" class="empty-state">Não foi possível carregar: ${escapeHTML(err.message)}</td></tr>`;
+  }
+})();
+</script>
+</body>
+</html>
