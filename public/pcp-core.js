@@ -49,15 +49,19 @@
       const lancAtual = lancs.find((l) => l.atual) || null;
       const lancAnterior = lancAtual ? lancs.find((l) => l.n === lancAtual.n - 1) || null : null;
       const idade = lancAtual ? diasEntre(lancAtual.inicio, hojeIso) : null;
-      const diasRitmo = lancAtual ? Math.min(30, Math.max(1, idade + 1)) : 30;
+      let diasRitmo = lancAtual ? Math.min(30, Math.max(1, idade + 1)) : 30;
 
       const soma = (k) => gs.reduce((s, g) => s + n(g[k]), 0);
       const saidas30 = soma("saidas_30");
-      const ritmo = Math.max(0, saidas30) / diasRitmo;
       const dispLoja = soma("disp_loja");
       const estProducao = soma("est_producao");
       const emProducao = soma("em_producao");
       const ultimaSaida = gs.map((g) => g.ultima_saida).filter(Boolean).sort().pop() || null;
+      // Esgotada: os dias depois da última venda não contam (não tinha o que vender).
+      if (dispLoja + estProducao <= 0 && ultimaSaida) {
+        diasRitmo = Math.max(1, diasRitmo - diasEntre(ultimaSaida, hojeIso));
+      }
+      const ritmo = Math.max(0, saidas30) / diasRitmo;
 
       const parts = participacoes(gs);
       const gradesOut = gs.map((g, i) => {

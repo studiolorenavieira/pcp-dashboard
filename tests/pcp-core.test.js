@@ -98,3 +98,9 @@ test("curva ABC por faturamento estimado dos últimos 90 dias", () => {
   const abc = Object.fromEntries(ps.map((p) => [p.idProduto, p.abc]));
   assert.deepEqual(abc, { 1: "A", 2: "B", 3: "C" });
 });
+
+test("peça esgotada: ritmo conta só os dias em que ainda tinha estoque", () => {
+  // vendeu 20 nos últimos 30 dias, mas a última venda foi há 10 dias e o estoque zerou -> 20 em 20 dias = 1/dia
+  const p = um([grade({ saidas_30: 20, saidas_90: 50, disp_loja: 0, ultima_saida: diasAtras(10) })]);
+  assert.equal(p.ritmo, 1);
+});
