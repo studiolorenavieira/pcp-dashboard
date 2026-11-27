@@ -6,7 +6,7 @@
 <title>O que produzir · PCP Studio Lorena Vieira</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="shared.css?v=20261127e" />
+<link rel="stylesheet" href="shared.css?v=20261127f" />
 </head>
 <body>
 <div class="app">
@@ -62,8 +62,8 @@
   </div>
 </div>
 
-<script src="shared.js?v=20261127e"></script>
-<script src="pcp-core.js?v=20261127e"></script>
+<script src="shared.js?v=20261127f"></script>
+<script src="pcp-core.js?v=20261127f"></script>
 <script>
 renderSidebar("index.html");
 
@@ -110,10 +110,10 @@ function cardHTML(p) {
   const linhas = p.grades.map((g) => `
     <tr>
       <td>${escapeHTML(g.cor)}</td><td>${escapeHTML(g.tamanho)}</td>
+      <td class="num ${g.necessidade ? "repor" : "muted"}">${g.necessidade ? fmtInt(g.necessidade) : "—"}</td>
       <td class="num">${fmtInt(g.dispLoja)}</td><td class="num">${fmtInt(g.estProducao)}</td>
       <td class="num">${g.emProducao ? fmtInt(g.emProducao) : "—"}</td>
       <td class="num">${fmtInt(g.saidas30)}</td>
-      <td class="num ${g.necessidade ? "repor" : "muted"}">${g.necessidade ? fmtInt(g.necessidade) : "—"}</td>
     </tr>`).join("");
   return `
   <div class="prod" data-id="${p.idProduto}">
@@ -137,7 +137,7 @@ function cardHTML(p) {
     <div class="prod-grades">
       <div class="table-wrap" style="max-height:none">
         <table>
-          <thead><tr><th>Cor</th><th>Tam.</th><th class="num">Loja</th><th class="num">Pronto prod.</th><th class="num">Em produção</th><th class="num">Vendeu 30d</th><th class="num">Repor</th></tr></thead>
+          <thead><tr><th>Cor</th><th>Tam.</th><th class="num">Repor</th><th class="num">Loja</th><th class="num">Pronto prod.</th><th class="num">Em produção</th><th class="num">Vendeu 30d</th></tr></thead>
           <tbody>${linhas}</tbody>
         </table>
       </div>

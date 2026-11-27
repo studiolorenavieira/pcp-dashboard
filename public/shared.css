@@ -451,15 +451,16 @@ tbody tr:last-child td { border-bottom: none; }
 @media (max-width: 760px) {
   .app { flex-direction: column; }
   .sidebar { width: 100%; height: auto; position: static; flex-direction: row; align-items: center; border-right: none; border-bottom: 1px solid var(--border); }
-  .sidebar-brand { padding: 10px 14px; border-bottom: none; }
-  .sidebar-brand .sub { display: none; }
+  .sidebar-brand { display: none; }
   .nav { flex-direction: row; padding: 6px; gap: 2px; overflow-x: auto; flex: 1; }
   .nav a { padding: 8px 10px; white-space: nowrap; }
   .sidebar-footer { display: none; }
   .main { padding: 16px 12px 40px; }
   .page-header h1 { font-size: 18px; }
   .controls { width: 100%; }
-  .search-input { min-width: 0; flex: 1; }
+  .search-input { min-width: 0; flex: 1 1 100%; }
+  .seg { overflow-x: auto; max-width: 100%; }
+  .seg button { white-space: nowrap; }
   .kpi-row { grid-template-columns: repeat(2, 1fr); }
   .kpi .value { font-size: 20px; }
   .prod-acao { margin-left: 0; width: 100%; }
