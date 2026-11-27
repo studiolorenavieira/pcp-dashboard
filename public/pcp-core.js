@@ -82,7 +82,9 @@
       const necessidade = gradesOut.reduce((s, g) => s + g.necessidade, 0);
       const pAtual = lancAtual && idade >= 29 ? perf30(lancAtual) : null;
       const pAnterior = perf30(lancAnterior);
-      const perfRef = pAtual ?? pAnterior;
+      // A performance só decide no 1º lançamento: nos relançamentos a sobra do lote anterior dilui o número,
+      // e o ritmo de venda já diz se a peça é boa.
+      const perfRef = primeiro ? pAtual : null;
 
       const temEstoque = dispLoja + estProducao > 0;
       let veredito;

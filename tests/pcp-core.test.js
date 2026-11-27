@@ -124,3 +124,11 @@ test("relançamento recente não vira NOVO e usa a janela cheia de 30 dias", () 
   assert.notEqual(p.veredito, "NOVO");
   assert.equal(p.ritmo, 1);
 });
+
+test("peça com relançamentos não cai em AVALIAR pela performance diluída do lançamento anterior", () => {
+  const p = um(
+    [grade({ saidas_30: 30, saidas_90: 90, disp_loja: 10, ultima_saida: diasAtras(1) })],
+    [lanc({ n: 1, inicio: diasAtras(120), fim: diasAtras(5), atual: false, enviado: 100, saidas_30: 20 }), lanc({ n: 2, inicio: diasAtras(4), atual: true, enviado: 20, saidas_30: 3 })],
+  );
+  assert.equal(p.veredito, "REPOR");
+});

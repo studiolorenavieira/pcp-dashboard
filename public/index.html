@@ -6,7 +6,7 @@
 <title>O que produzir · PCP Studio Lorena Vieira</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="shared.css?v=20261127d" />
+<link rel="stylesheet" href="shared.css?v=20261127e" />
 </head>
 <body>
 <div class="app">
@@ -50,7 +50,7 @@
     <div class="campo"><label for="c-lote">Lote mínimo (peças)</label><input type="number" id="c-lote" min="1" max="500" />
       <small>Abaixo disso a peça fica em "Aguardar" — não compensa produzir.</small></div>
     <div class="campo"><label for="c-perf">Performance mínima aos 30 dias (%)</label><input type="number" id="c-perf" min="1" max="100" />
-      <small>Lançamento que vendeu menos que isso do que foi para a loja vai para "Avaliar".</small></div>
+      <small>Peça nova cujo 1º lançamento vendeu menos que isso do que foi para a loja vai para "Avaliar" em vez de "Repor".</small></div>
     <div class="campo"><label for="c-parado">Peça parada (dias sem venda)</label><input type="number" id="c-parado" min="1" max="365" />
       <small>Com estoque e sem venda há mais que isso → "Liquidar".</small></div>
     <div class="campo"><label for="c-gap">Intervalo que define relançamento (dias)</label><input type="number" id="c-gap" min="1" max="365" />
@@ -62,8 +62,8 @@
   </div>
 </div>
 
-<script src="shared.js?v=20261127d"></script>
-<script src="pcp-core.js?v=20261127d"></script>
+<script src="shared.js?v=20261127e"></script>
+<script src="pcp-core.js?v=20261127e"></script>
 <script>
 renderSidebar("index.html");
 

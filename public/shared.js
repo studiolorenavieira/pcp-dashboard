@@ -11,7 +11,7 @@ const DEPOSITOS = {
 
 const VEREDITOS = {
   REPOR: { rotulo: "Repor", classe: "good", explica: "Vende bem e o estoque (loja + produção) não cobre o prazo de produção." },
-  AVALIAR: { rotulo: "Avaliar", classe: "warn", explica: "Precisaria repor, mas o lançamento vendeu abaixo da performance mínima nos primeiros 30 dias." },
+  AVALIAR: { rotulo: "Avaliar", classe: "warn", explica: "Precisaria repor, mas no primeiro lançamento vendeu abaixo da performance mínima em 30 dias." },
   NOVO: { rotulo: "Novo", classe: "neutral", explica: "Chegou na loja há menos de 14 dias — ainda cedo para decidir." },
   AGUARDAR: { rotulo: "Aguardar", classe: "neutral", explica: "O estoque atual e o que está em produção cobrem a demanda." },
   LIQUIDAR: { rotulo: "Liquidar", classe: "danger", explica: "Tem estoque e não vende há mais tempo que o limite de peça parada." },
