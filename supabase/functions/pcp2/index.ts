@@ -180,7 +180,7 @@ const nomeProduto = (p: string | null) => (p ? String(p).replace(/^.*?\s-\s/, ""
 
 async function syncEstoque(arm: number) {
   // Este endpoint aceita no máximo 30 req/min — ritmo de ~2s entre páginas.
-  const dados = await dapicTodas("v1/armazenadores/produtos", { IdArmazenador: arm }, 2100);
+  const dados = await dapicTodas("v1/armazenadores/produtos", { IdArmazenador: arm, IdTabelaPrecos: 1 }, 2100);
   const agora = new Date().toISOString();
   const linhas = dados
     .filter((e) => e.IdGradeProduto != null && e.IdGradeProduto !== "")

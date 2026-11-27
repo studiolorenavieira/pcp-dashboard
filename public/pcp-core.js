@@ -83,7 +83,10 @@
 
       const temEstoque = dispLoja + estProducao > 0;
       let veredito;
+      const semCategoria = !gs.some((g) => g.grupo);
+      const nuncaVendeuNemChegou = soma("saidas_total") <= 0 && soma("chegou_total") <= 0;
       if (!temEstoque && emProducao <= 0 && soma("saidas_90") <= 0) veredito = "FORA";
+      else if (semCategoria && nuncaVendeuNemChegou) veredito = "FORA"; // tags, insumos
       else if (lancAtual && idade < 14) veredito = "NOVO";
       else if (temEstoque && (!ultimaSaida || diasEntre(ultimaSaida, hojeIso) > parado) && (idade === null || idade >= parado)) veredito = "LIQUIDAR";
       else if (necessidade >= lote) veredito = perfRef !== null && perfRef < perfMin ? "AVALIAR" : "REPOR";

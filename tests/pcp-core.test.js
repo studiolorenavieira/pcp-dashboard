@@ -110,3 +110,8 @@ test("peça esgotada há muito tempo não infla o ritmo", () => {
   const p = um([grade({ saidas_30: 1, saidas_90: 3, disp_loja: 0, ultima_saida: diasAtras(29) })]);
   assert.equal(p.ritmo, 1 / 30);
 });
+
+test("item sem categoria e sem nenhuma venda ou chegada (ex.: tags, insumos) fica FORA", () => {
+  const p = um([grade({ grupo: null, produto: "Tag", est_producao: 1000, saidas_total: 0, ultima_saida: null })], []);
+  assert.equal(p.veredito, "FORA");
+});
