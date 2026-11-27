@@ -104,3 +104,9 @@ test("peça esgotada: ritmo conta só os dias em que ainda tinha estoque", () =>
   const p = um([grade({ saidas_30: 20, saidas_90: 50, disp_loja: 0, ultima_saida: diasAtras(10) })]);
   assert.equal(p.ritmo, 1);
 });
+
+test("peça esgotada há muito tempo não infla o ritmo", () => {
+  // 1 venda nos últimos 30 dias, a última há 29 dias, sem estoque -> continua 1 em 30 dias
+  const p = um([grade({ saidas_30: 1, saidas_90: 3, disp_loja: 0, ultima_saida: diasAtras(29) })]);
+  assert.equal(p.ritmo, 1 / 30);
+});

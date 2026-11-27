@@ -234,6 +234,20 @@ async function rpc(nome: string, args: Record<string, unknown> = {}) {
   return data;
 }
 
+// O PostgREST devolve no máximo 1000 linhas por chamada: pagina até acabar.
+async function rpcTudo(nome: string, args: Record<string, unknown>, ordem: string[]) {
+  const todas: any[] = [];
+  for (let de = 0; de < 100_000; de += 1000) {
+    let q: any = db().rpc(nome, args);
+    for (const col of ordem) q = q.order(col);
+    const { data, error } = await q.range(de, de + 999);
+    if (error) throw new Error(`${nome}: ${error.message}`);
+    todas.push(...(data || []));
+    if (!data || data.length < 1000) break;
+  }
+  return todas;
+}
+
 async function lerConfig() {
   const { data } = await db().from("pcp2_config").select("chave, valor");
   return Object.fromEntries((data || []).map((r: any) => [r.chave, Number(r.valor)]));
@@ -242,8 +256,8 @@ async function lerConfig() {
 async function dados() {
   const config = await lerConfig();
   const [grades, lancamentos, sync] = await Promise.all([
-    rpc("pcp2_grades"),
-    rpc("pcp2_lancamentos", { gap: config.gap_lancamento_dias ?? 30 }),
+    rpcTudo("pcp2_grades", {}, ["id_grade"]),
+    rpcTudo("pcp2_lancamentos", { gap: config.gap_lancamento_dias ?? 30 }, ["id_produto", "n"]),
     db().from("pcp_ciclos_sync_estado").select("*").eq("fonte", "pcp2_mov").maybeSingle().then((r: any) => r.data),
   ]);
   const { data: est } = await db().from("pcp2_estoque").select("atualizado_em").order("atualizado_em", { ascending: false }).limit(1);

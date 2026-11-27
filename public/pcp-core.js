@@ -57,9 +57,11 @@
       const estProducao = soma("est_producao");
       const emProducao = soma("em_producao");
       const ultimaSaida = gs.map((g) => g.ultima_saida).filter(Boolean).sort().pop() || null;
-      // Esgotada: os dias depois da última venda não contam (não tinha o que vender).
+      // Esgotou recentemente (última venda há até 15 dias): os dias depois da última venda não contam,
+      // porque não tinha o que vender. Janela mínima de 10 dias para não inflar o ritmo de quem vende pouco.
       if (dispLoja + estProducao <= 0 && ultimaSaida) {
-        diasRitmo = Math.max(1, diasRitmo - diasEntre(ultimaSaida, hojeIso));
+        const parada = diasEntre(ultimaSaida, hojeIso);
+        if (parada <= 15) diasRitmo = Math.max(10, diasRitmo - parada);
       }
       const ritmo = Math.max(0, saidas30) / diasRitmo;
 
