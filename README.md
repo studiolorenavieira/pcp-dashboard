@@ -26,7 +26,7 @@ Desenho e decisões: `docs/superpowers/specs/2026-11-26-pcp-unificado-design.md`
 - **Ritmo**: vendido nos últimos 30 dias ÷ dias (ou ÷ dias desde a chegada, se a peça chegou há menos de 30).
 - **Repor (por grade)**: ritmo × participação da grade × (prazo + cobertura) − (loja + pronto na produção + em produção).
 - **Performance do lançamento**: vendido ÷ (enviado à loja − enviado ao bazar).
-- Parâmetros (prazo 60, cobertura 30, lote mínimo 6, performance mínima 40%, parado 45 dias, relançamento 30 dias)
+- Parâmetros (prazo 35 — corte até costura de peça já desenvolvida, cobertura 30, lote mínimo 6, performance mínima 40%, parado 45 dias, relançamento 30 dias)
   ficam na engrenagem da tela "O que produzir".
 
 ## Arquitetura
@@ -38,7 +38,7 @@ Desenho e decisões: `docs/superpowers/specs/2026-11-26-pcp-unificado-design.md`
   - `?acao=dados` / `?acao=alertas` — leitura para as telas; `POST ?acao=config` salva parâmetros
 - **Tabelas**: `pcp2_movimentos`, `pcp2_estoque`, `pcp2_ops`, `pcp2_config`.
 - **Funções SQL** (`supabase/sql/pcp2_funcoes.sql`): `pcp2_grades()`, `pcp2_lancamentos(gap)`, `pcp2_alertas(dias)`.
-- **Agendamentos (pg_cron)**: movimentações e OPs de madrugada; estoque de hora em hora no horário comercial.
+- **Agendamentos (pg_cron)**: 3x ao dia (7h, 13h e 18h): movimentações, estoque da loja e da produção; OPs às 7h e 18h; bazar às 6h. Os crons antigos de cache foram desligados em 27/11/2026.
 - **Regra de reposição** em `public/pcp-core.js` (pura), testada com `npm test`.
 - **Frontend**: HTML/CSS/JS puro no GitHub Pages; publica sozinho a cada push na `main`.
 
