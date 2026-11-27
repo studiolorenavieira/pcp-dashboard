@@ -49,7 +49,10 @@
       const lancAtual = lancs.find((l) => l.atual) || null;
       const lancAnterior = lancAtual ? lancs.find((l) => l.n === lancAtual.n - 1) || null : null;
       const idade = lancAtual ? diasEntre(lancAtual.inicio, hojeIso) : null;
-      let diasRitmo = lancAtual ? Math.min(30, Math.max(1, idade + 1)) : 30;
+      // Só o primeiro lançamento da peça encurta a janela do ritmo (antes disso ela não existia na loja).
+      // Relançamento de peça conhecida usa os 30 dias cheios.
+      const primeiro = !!lancAtual && lancAtual.n === 1;
+      let diasRitmo = primeiro ? Math.min(30, Math.max(1, idade + 1)) : 30;
 
       const soma = (k) => gs.reduce((s, g) => s + n(g[k]), 0);
       const saidas30 = soma("saidas_30");
@@ -87,7 +90,7 @@
       const nuncaVendeuNemChegou = soma("saidas_total") <= 0 && soma("chegou_total") <= 0;
       if (!temEstoque && emProducao <= 0 && soma("saidas_90") <= 0) veredito = "FORA";
       else if (semCategoria && nuncaVendeuNemChegou) veredito = "FORA"; // tags, insumos
-      else if (lancAtual && idade < 14) veredito = "NOVO";
+      else if (primeiro && idade < 14) veredito = "NOVO";
       else if (temEstoque && (!ultimaSaida || diasEntre(ultimaSaida, hojeIso) > parado) && (idade === null || idade >= parado)) veredito = "LIQUIDAR";
       else if (necessidade >= lote) veredito = perfRef !== null && perfRef < perfMin ? "AVALIAR" : "REPOR";
       else veredito = "AGUARDAR";

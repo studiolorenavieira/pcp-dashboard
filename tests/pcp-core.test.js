@@ -115,3 +115,12 @@ test("item sem categoria e sem nenhuma venda ou chegada (ex.: tags, insumos) fic
   const p = um([grade({ grupo: null, produto: "Tag", est_producao: 1000, saidas_total: 0, ultima_saida: null })], []);
   assert.equal(p.veredito, "FORA");
 });
+
+test("relançamento recente não vira NOVO e usa a janela cheia de 30 dias", () => {
+  const p = um(
+    [grade({ saidas_30: 30, saidas_90: 90, disp_loja: 10, ultima_saida: diasAtras(1) })],
+    [lanc({ n: 1, inicio: diasAtras(120), fim: diasAtras(5), atual: false }), lanc({ n: 2, inicio: diasAtras(4), atual: true, enviado: 20, saidas_30: 3 })],
+  );
+  assert.notEqual(p.veredito, "NOVO");
+  assert.equal(p.ritmo, 1);
+});
