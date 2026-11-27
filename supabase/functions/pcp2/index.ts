@@ -68,10 +68,10 @@ async function getToken(forcar = false): Promise<string> {
 }
 
 let ultimaChamada = 0;
-async function dapicGet(path: string, params: Record<string, string | number>): Promise<any> {
+async function dapicGet(path: string, params: Record<string, string | number>, intervalo = INTERVALO_MS): Promise<any> {
   let token = await getToken();
   for (let tentativa = 0; tentativa < 4; tentativa++) {
-    const espera = INTERVALO_MS - (Date.now() - ultimaChamada);
+    const espera = intervalo - (Date.now() - ultimaChamada);
     if (espera > 0) await sleep(espera);
     ultimaChamada = Date.now();
     const url = new URL(`${DAPIC}/${path}`);
@@ -95,10 +95,10 @@ async function dapicGet(path: string, params: Record<string, string | number>): 
 }
 
 // Percorre todas as páginas; devolve a lista de Dados.
-async function dapicTodas(path: string, params: Record<string, string | number>): Promise<any[]> {
+async function dapicTodas(path: string, params: Record<string, string | number>, intervalo = INTERVALO_MS): Promise<any[]> {
   const todas: any[] = [];
   for (let pagina = 1; pagina <= 400; pagina++) {
-    const r = await dapicGet(path, { ...params, Pagina: pagina, RegistrosPorPagina: POR_PAGINA });
+    const r = await dapicGet(path, { ...params, Pagina: pagina, RegistrosPorPagina: POR_PAGINA }, intervalo);
     const dados = Array.isArray(r?.Dados) ? r.Dados : [];
     todas.push(...dados);
     const total = Number(r?.TotalPaginas) || 0;
@@ -179,7 +179,8 @@ async function syncMov() {
 const nomeProduto = (p: string | null) => (p ? String(p).replace(/^.*?\s-\s/, "").trim() : null);
 
 async function syncEstoque(arm: number) {
-  const dados = await dapicTodas("v1/armazenadores/produtos", { IdArmazenador: arm });
+  // Este endpoint aceita no máximo 30 req/min — ritmo de ~2s entre páginas.
+  const dados = await dapicTodas("v1/armazenadores/produtos", { IdArmazenador: arm }, 2100);
   const agora = new Date().toISOString();
   const linhas = dados
     .filter((e) => e.IdGradeProduto != null && e.IdGradeProduto !== "")
